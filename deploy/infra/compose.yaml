@@ -1,0 +1,40 @@
+# StaffBot 基础设施：PG（单实例多 role/schema）+ Redis。
+# 被 deploy/compose.yaml 以 include 引入。
+name: staffbot
+
+services:
+  postgres:
+    # pgvector 镜像 = 官方 postgres:16 + vector 扩展（知识切片检索）。
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: staffbot
+      POSTGRES_PASSWORD: staffbot
+      POSTGRES_DB: staffbot
+    # 宿主机端口可用 SB_PG_PORT 覆盖：Windows 的 Hyper-V 动态保留段会偶发占用固定端口。
+    ports: ["127.0.0.1:${SB_PG_PORT:-15432}:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./pg/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U staffbot -d staffbot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    # 事件总线（Streams）/ perm_epoch 缓存 / 会话租约 / 限流共用。
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:${SB_REDIS_PORT:-6379}:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  redisdata:
+  # 对象存储（本地后端）：附件/产物/图标；cp / capability-hub 共享。
+  objdata:

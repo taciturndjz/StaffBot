@@ -1,0 +1,72 @@
+name: ci
+
+# 离线可跑的门禁：不依赖 Docker/中间件（集成与 e2e 由 make test-integration / make e2e 在本地或专用 runner 跑）。
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          # 与 README 的实测工具链一致（web-check 依赖 Node 的类型剥离能力）。
+          node-version: "24"
+
+      - uses: astral-sh/setup-uv@v5
+
+      # make api-check 第一行就是 buf lint/build（contracts/proto/buf.yaml v2），
+      # 缺了会在全新 runner 上直接 command not found。
+      - uses: bufbuild/buf-setup-action@v1
+        with:
+          github_token: ${{ github.token }}
+
+      # 先装依赖：make check 里的 web-check / web-test 需要 web/node_modules
+      # （顺序颠倒过一次：CI 第一次跑就会因为找不到 vitest 而红）。
+      - name: 安装前端依赖
+        run: npm --prefix web ci --no-audit --no-fund
+
+      - name: Go 门禁（gofmt + vet + 单测 + py 语法 + 前端类型/单测）
+        run: make check
+
+      - name: 契约门禁（buf lint/build + openapi 生成物与仓库一致）
+        run: make api-check
+
+      - name: 服务边界（kit/archtest，AST 强制，含负向用例）
+        run: go test -count=1 ./kit/archtest/...
+
+      # 第二层网：AST 之外用最直白的 SQL 字面量再扫一遍跨 schema 直连。
+      # 只匹配「动词 + schema.表」形态，避免把 REST 路径（/obs/v1/...）当成表名。
+      - name: 零跨 schema 直连（SQL 字面量 grep）
+        run: |
+          set -euo pipefail
+          fail=0
+          if git grep -n -i -E -I '(from|join|into|update|delete +from|truncate)[[:space:]]+(rt|cap|obs)\.' -- services/control-plane; then
+            echo "::error::control-plane 出现了 rt./cap./obs. 的直连 SQL（应走端口/内网 API）"
+            fail=1
+          fi
+          if git grep -n -i -E -I '(from|join|into|update|delete +from|truncate)[[:space:]]+cp\.' -- services/runtime; then
+            echo "::error::runtime 出现了 cp.* 的直连 SQL（应走 gRPC 端口）"
+            fail=1
+          fi
+          if git grep -n -i -E -I '(from|join|into|update|delete +from|truncate)[[:space:]]+(cp|rt|cap)\.' -- services/obs; then
+            echo "::error::obs 出现了别的服务的表（obs 只碰 obs.*）"
+            fail=1
+          fi
+          exit "$fail"
+
+      - name: 前端生产构建（单测已在 make check 里跑过，这里只验能构建）
+        run: npm --prefix web run build

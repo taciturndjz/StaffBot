@@ -1,0 +1,176 @@
+// Control Plane 契约（契约 §3.2）：员工/版本快照、模型网关、授权与 OBO。
+syntax = "proto3";
+
+package staffbot.control.v1;
+
+import "staffbot/common/v1/common.proto";
+
+option go_package = "staffbot/contracts/gen/go/staffbot/control/v1;controlv1";
+
+service EmployeeService {
+  rpc ResolveByChannel(ResolveByChannelRequest) returns (EmployeeSnapshot);
+  rpc GetVersion(GetVersionRequest) returns (EmployeeSnapshot); // 运行期快照
+  // 使用者级权限模式（创建者设默认，使用者各自覆盖；IM 里 /mode 与网站使用态共用）
+  rpc GetUserMode(GetUserModeRequest) returns (UserModeResponse);
+  rpc SetUserMode(SetUserModeRequest) returns (UserModeResponse);
+  // 运行中纠偏（IM `/steer` 用）：im-gateway 单向调 cp，由 cp 判权 + 落审计再转 runtime。
+  rpc SteerRun(SteerRunRequest) returns (SteerRunResponse);
+  // TeamNames 返回租户的权威分组字典（im-gateway 绑定群↔部门时校验拼写）。
+  rpc TeamNames(TeamNamesRequest) returns (TeamNamesResponse);
+}
+
+message TeamNamesRequest {
+  string tenant_id = 1;
+}
+
+message TeamNamesResponse {
+  repeated string names = 1;
+}
+
+message SteerRunRequest {
+  string member_id = 1;
+  string run_id = 2;
+  string text = 3;
+}
+
+message SteerRunResponse {
+  bool accepted = 1;
+  string status = 2; // QUEUED | NOT_RUNNING | QUEUE_FULL | NOT_FOUND
+  int32 queue_depth = 3;
+  string message = 4;
+}
+
+message EmployeeSnapshot {
+  string employee_id = 1;
+  string version_id = 2;
+  int64 version = 3;
+  string dsl_hash = 4;
+  bytes dsl = 5; // JSON
+  AgentPolicy policy = 6; // 预算、hook、tools 白名单
+  repeated string channel_bindings = 7;
+  // 创建者：模型撤权与个人 BYOK 判定必须按「Agent 归属人」而不是调用人。
+  string owner_id = 8;
+}
+
+service ModelGateway {
+  rpc Stream(StreamModelRequest) returns (stream ModelChunk); // 文本/工具调用增量
+}
+
+message StreamModelRequest {
+  string route = 1; // route:default-chat
+  repeated ChatMessage messages = 2;
+  repeated ToolSchema tools = 3;
+  map<string, double> params = 4;
+  string tenant_id = 5;
+  string run_id = 6;
+  string node_id = 7;
+  bool dry_run = 8;
+  staffbot.common.v1.TraceContext trace = 9;
+  // Agent 创建者（run 钉死的快照归属人）：control-plane 用它复用 routeUsable 做撤权收口；
+  // 空表示系统/历史调用，受限路由一律拒绝（fail-closed）。
+  string agent_owner_id = 10;
+}
+
+message ModelChunk {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_TEXT = 1;
+    KIND_TOOL_CALL = 2;
+    KIND_USAGE = 3;
+    KIND_ERROR = 4;
+    // KIND_REASONING 是模型显式返回的思维链（DeepSeek/Qwen/GLM 的 reasoning_content）。
+    // 与 KIND_TEXT 分开：它不进回答正文、不参与 Markdown 渲染，只做可折叠展示。
+    KIND_REASONING = 5;
+  }
+
+  Kind kind = 1;
+  string text = 2;
+  ToolCall tool_call = 3;
+  staffbot.common.v1.Usage usage = 4;
+  staffbot.common.v1.Error error = 5;
+  // 输出是否因长度上限被截断（finish_reason = length / max_tokens）。
+  // 随 KIND_USAGE 一起下发：runtime 据此作废被截断的工具参数，并披露纯文本截断。
+  bool truncated = 6;
+}
+
+service AuthzService {
+  rpc Check(CheckRequest) returns (CheckResponse); // RBAC + 资源 ACL（Deny-Overrides）
+}
+
+message CheckRequest {
+  staffbot.common.v1.Principal principal = 1;
+  string action = 2; // employee.use / employee.edit / employee.publish / dataset.view / tool.invoke
+  string resource_type = 3;
+  string resource_id = 4;
+  repeated string required_scopes = 5;
+}
+
+message CheckResponse {
+  bool allowed = 1;
+  string reason = 2; // 命中规则的可审计说明
+}
+
+// ResolveByChannel：im-gateway 用 (channel_id, provider_user_id) 定位员工绑定。
+message ResolveByChannelRequest {
+  string tenant_id = 1;
+  string channel_id = 5; // im.channel.id，多渠道下精确定位
+  string channel = 2;     // feishu|dingtalk|webhook|web
+  string provider_tenant_id = 3;
+  string provider_user_id = 4;
+  string chat_id = 6;
+}
+
+// 未设计：契约文档只引用未定义字段，W1.2 前补齐。
+message GetVersionRequest {
+  string employee_id = 1;
+  string version_id = 2;
+}
+
+// AgentPolicy 是员工版本携带的运行策略。未设计：契约文档只描述用途，字段 W1.6 前补齐。
+message AgentPolicy {
+  int64 daily_tokens = 1;
+  repeated string tools_allow = 2;
+  repeated string hooks = 3;
+}
+
+// 未设计：契约文档只引用未定义字段，W1.6 前补齐。
+message ChatMessage {
+  string role = 1; // system|user|assistant|tool
+  string content = 2;
+  // 原生 function calling：assistant 消息携带 tool_calls，tool 消息用 tool_call_id 回填结果。
+  string tool_call_id = 3;
+  repeated ToolCall tool_calls = 4;
+}
+
+// 未设计：契约文档只引用未定义字段，W1.6 前补齐。
+message ToolSchema {
+  string name = 1;
+  bytes json_schema = 2;
+}
+
+// 未设计：契约文档只引用未定义字段，W1.6 前补齐。
+message ToolCall {
+  string id = 1;
+  string name = 2;
+  bytes arguments = 3;
+}
+
+message GetUserModeRequest {
+  string employee_id = 1;
+  string member_id = 2;
+}
+
+message SetUserModeRequest {
+  string employee_id = 1;
+  string member_id = 2;
+  string mode = 3;   // plan | default | accept_edits | bypass
+  string actor_id = 4; // 谁在设置（审计用；与 member_id 相同）
+}
+
+message UserModeResponse {
+  string employee_id = 1;
+  string member_id = 2;
+  string mode = 3;          // 生效模式（覆盖优先，否则创建者默认）
+  string creator_default = 4; // DSL 里创建者设的默认
+  bool overridden = 5;      // 是否是使用者自己的覆盖
+}

@@ -1,0 +1,50 @@
+# control-plane 独立编排片段（由 deploy/compose.yaml include）
+services:
+  control-plane:
+    build:
+      context: ../..
+      dockerfile: services/control-plane/Dockerfile
+    image: staffbot/control-plane:${SB_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/svc", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    environment:
+      SB_PORT: "8082"
+      SB_GRPC_PORT: "9082"
+      SB_CONFIG: /config.yaml
+      SB_POSTGRES_DSN: "postgres://cp:cp@postgres:5432/staffbot?sslmode=disable"
+      SB_AUTH_JWT_SECRET: staffbot-dev-jwt-secret-0123456789
+      # 催办冷却跨副本共享（否则每个副本各刷 10 分钟，等于没冷却）。
+      SB_REDIS_ADDR: "redis:6379"
+      SB_RT_GRPC: "runtime:9083"
+      SB_MODEL_DRY_RUN: true
+      # 允许成员自填的 base_url 指向本机/内网（127.0.0.1、host.docker.internal、10.x、LAN IP）。
+      # 云元数据域名（metadata / metadata.google.internal）在任何取值下都仍然拒绝。
+      # 生产多租户编排必须设 0（此处 compose 是单租户本地开发栈）。
+      SB_OUTBOUND_ALLOW_LOOPBACK: ${SB_OUTBOUND_ALLOW_LOOPBACK:-1}
+      SB_IM_GATEWAY: "http://im-gateway:8081"
+      SB_TRIGGER_HTTP: "http://trigger-svc:8085"
+      SB_CAP_GRPC: "capability-hub:9084"
+      # 对象存储：local 仅单机；生产多副本用 SB_OBJSTORE_BACKEND=s3 + 下面四项。
+      SB_OBJSTORE_BACKEND: ${SB_OBJSTORE_BACKEND:-local}
+      SB_OBJSTORE_DIR: /var/lib/staffbot/objects
+      SB_OBJSTORE_S3_ENDPOINT: ${SB_OBJSTORE_S3_ENDPOINT:-}
+      SB_OBJSTORE_S3_BUCKET: ${SB_OBJSTORE_S3_BUCKET:-}
+      SB_OBJSTORE_S3_REGION: ${SB_OBJSTORE_S3_REGION:-us-east-1}
+      SB_OBJSTORE_S3_ACCESS_KEY: ${SB_OBJSTORE_S3_ACCESS_KEY:-}
+      SB_OBJSTORE_S3_SECRET_KEY: ${SB_OBJSTORE_S3_SECRET_KEY:-}
+      SB_OBJSTORE_S3_PATH_STYLE: ${SB_OBJSTORE_S3_PATH_STYLE:-true}
+      SB_INTERNAL_SECRET: staffbot-internal-0123456789
+      # 知识源（飞书文档）读取凭证；不配置则知识源接口 fail-closed（SB-CP-1011）
+      SB_FEISHU_APP_ID: ${SB_FEISHU_APP_ID:-}
+      SB_FEISHU_APP_SECRET: ${SB_FEISHU_APP_SECRET:-}
+    volumes:
+      - objdata:/var/lib/staffbot/objects
+    ports: ["127.0.0.1:8082:8082"]

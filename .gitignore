@@ -1,0 +1,39 @@
+# 设计文档与规划为本地私有内容，不入库
+/docs/
+
+# 开发指导文件（含个人环境与内部约定），本地维护不入库
+/AGENTS.md
+
+# 面向 AI 代理的活体工程记忆（本地私有，与代码逻辑无关），不入库
+/.ai/
+
+# 临时脚本与探针
+/scratch/
+
+# 凭据与本地密钥：永不入库（真值走环境变量或 secret:// 引用）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.p8
+*.pfx
+
+# 依赖与工具缓存（不依赖个人全局 gitignore）
+/node_modules/
+/cachenpm/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+.venv/
+*.sqlite3
+
+# 构建产物与依赖
+/bin/
+/python/.venv/
+/web/node_modules/
+/web/dist/
+*.exe
+*.log
+.DS_Store

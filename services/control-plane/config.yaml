@@ -1,0 +1,44 @@
+# control-plane 独占配置（只含本服务读取的字段；未知字段启动即失败）
+env: dev
+http_port: 8082
+grpc_port: 9082
+tenant: 01930000-0000-7000-8000-000000000001
+postgres:
+  dsn: dev://postgres://cp:cp@127.0.0.1:15432/staffbot?sslmode=disable
+auth:
+  jwt_secret: dev://staffbot-dev-jwt-secret-0123456789
+  token_ttl_seconds: 3600
+# 成员自建的模型路由 base_url 走 SSRF 守卫（只允许公网 http/https）。
+# 本机联调（ollama / 本地网关）需显式设置 SB_OUTBOUND_ALLOW_LOOPBACK=1；云元数据地址始终拒绝。
+model:
+  base_url: ""
+  api_key: ""
+  model_name: default
+  default_route: route:default-chat
+  dry_run: true
+# 催办冷却等软状态：配了 Redis 就跨副本共享（否则每副本各刷一次）。
+redis:
+  addr: ""             # 如 127.0.0.1:6379；空 = 进程内内存
+peers:
+  runtime_grpc: 127.0.0.1:9083
+  im_gateway: http://127.0.0.1:8081
+  trigger_http: http://127.0.0.1:8085
+internal_secret: dev://staffbot-internal-0123456789
+feishu:
+  app_id: ""            # 未配置 = 知识源接口 fail-closed（SB-CP-1011）
+  app_secret: ""
+  base_url: ""
+
+# 对象存储（附件/产物/图标）。local = 单机磁盘；s3 = SigV4 兼容（AWS S3 / MinIO）。
+# 生产多副本必须用 s3：local 的各副本目录互不相通，头像会时有时无。
+# 凭据只走 secret://ENV 引用，不写进本文件。
+objects:
+  backend: local
+  dir: /var/lib/staffbot/objects
+  s3:
+    endpoint: ""
+    bucket: ""
+    region: "us-east-1"
+    access_key: ""
+    secret_key: ""
+    path_style: true

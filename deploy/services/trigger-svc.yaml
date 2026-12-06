@@ -1,0 +1,27 @@
+# trigger-svc 独立编排片段（由 deploy/compose.yaml include）
+services:
+  trigger-svc:
+    build:
+      context: ../..
+      dockerfile: services/trigger-svc/Dockerfile
+    image: staffbot/trigger-svc:${SB_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/svc", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    environment:
+      SB_PORT: "8085"
+      SB_GRPC_PORT: "9085"
+      SB_CONFIG: /config.yaml
+      SB_POSTGRES_DSN: "postgres://trg:trg@postgres:5432/staffbot?sslmode=disable"
+      SB_RT_GRPC: "runtime:9083"
+      SB_INTERNAL_SECRET: staffbot-internal-0123456789
+      SB_SCHEDULER_ENABLED: "true"
+      SB_SCHEDULER_MAX_CATCHUP: "1"
+      SB_SCHEDULER_MAX_RETRIES: "3"
+    ports: ["127.0.0.1:8085:8085"]

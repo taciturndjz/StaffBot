@@ -1,0 +1,54 @@
+// Knowledge 契约（契约 §3.4）：检索侧只暴露 Retrieve；ACL 过滤必须在 SQL 下推。
+syntax = "proto3";
+
+package staffbot.knowledge.v1;
+
+import "staffbot/common/v1/common.proto";
+
+option go_package = "staffbot/contracts/gen/go/staffbot/knowledge/v1;knowledgev1";
+
+service KnowledgeService {
+  rpc Retrieve(RetrieveRequest) returns (RetrieveResponse);
+}
+
+message RetrieveRequest {
+  string tenant_id = 1;
+  staffbot.common.v1.Principal principal = 2;
+  repeated string dataset_ids = 3;
+  string query = 4;
+  int32 top_k = 5;
+  bool enable_rerank = 6;
+  map<string, string> metadata_filter = 7;
+  string run_id = 8;
+  staffbot.common.v1.TraceContext trace = 9;
+  // chat_type: p2p | group。group 时走「木桶原则」（只认团队共享，排除 only_me）。
+  string chat_type = 10;
+  // group_team 是**群绑定的归属部门**（不是提问人的部门）。空 = 群未绑定，回退用提问人团队。
+  // 木桶交集 = 提问人可见 ∩ 群的部门范围：两者不同部门时只返回租户公开资料。
+  string group_team = 11;
+}
+
+message RetrieveResponse {
+  repeated Chunk chunks = 1;
+  RetrievalStats stats = 2;
+}
+
+message Chunk {
+  string chunk_id = 1;
+  string doc_id = 2;
+  string doc_title = 3;
+  string text = 4;
+  int32 page = 5;
+  string section = 6;
+  string url = 7;
+  double score = 8;
+  repeated string acl_tags = 9;
+}
+
+// 字段来自契约 §3.4 注释：candidates / acl_filtered / rerank_ms / degraded。
+message RetrievalStats {
+  int32 candidates = 1;
+  int32 acl_filtered = 2;
+  int32 rerank_ms = 3;
+  bool degraded = 4;
+}

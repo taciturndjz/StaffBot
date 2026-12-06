@@ -1,0 +1,83 @@
+// StaffBot 跨服务公共类型（契约 §1）。
+// 生成方式：cd proto && buf generate（产物落在 pkg/contracts，禁止手改）。
+syntax = "proto3";
+
+package staffbot.common.v1;
+
+option go_package = "staffbot/contracts/gen/go/staffbot/common/v1;commonv1";
+
+// Principal 是一次调用的主体：终端用户、OBO 主体或服务账号。
+message Principal {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_MEMBER = 1;
+    KIND_GUEST = 2;
+    KIND_SERVICE = 3;
+  }
+
+  Kind kind = 1;
+  string tenant_id = 2;
+  string member_id = 3; // kind=member/guest 时必填
+  repeated string roles = 4; // enterprise_admin/admin/member（三层，无第四种）
+  repeated string acl_subjects = 5; // dept:PLATFORM / proj:CORE / user:u_123
+  ChannelIdentity channel = 6; // IM 主体时有值
+  int64 perm_epoch = 7; // 非零时必须与 DB 中的 epoch 一致，否则视为已撤权
+}
+
+message ChannelIdentity {
+  string channel = 1; // feishu|dingtalk|webhook|web（Phase 1 首批）；后续 wecom|slack
+  string channel_id = 7; // im.channel.id（多渠道时的精确定位）
+  string provider_tenant_id = 2;
+  string provider_user_id = 3;
+  string chat_id = 4;
+  string thread_id = 5; // 空表示无 thread
+}
+
+message TraceContext {
+  string trace_id = 1;
+  string span_id = 2;
+  string request_id = 3;
+}
+
+message Money {
+  int64 micro_usd = 1;
+}
+
+message PageRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+}
+
+message PageResponse {
+  string next_page_token = 1;
+  int32 total = 2;
+}
+
+// Error 是跨服务唯一外传错误体（契约 §4/§8）。
+message Error {
+  string code = 1; // SB-<DOMAIN>-<4位>
+  string message = 2;
+  bool retryable = 3;
+  string request_id = 4;
+  repeated ErrorDetail details = 5;
+}
+
+message ErrorDetail {
+  string field = 1;
+  string reason = 2;
+}
+
+// FileRef 为 SubmitTurn 的附件引用。未设计：契约文档只引用未定义字段，W1.2 前补齐。
+message FileRef {
+  string file_id = 1;
+  string name = 2;
+  string mime = 3;
+  string url = 4;
+}
+
+// Usage 为模型/工具用量。未设计：契约文档只引用未定义字段，W1.2 前补齐。
+message Usage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+  Money cost = 3;
+}

@@ -1,0 +1,34 @@
+# im-gateway 独立编排片段（由 deploy/compose.yaml include）
+services:
+  im-gateway:
+    build:
+      context: ../..
+      dockerfile: services/im-gateway/Dockerfile
+    image: staffbot/im-gateway:${SB_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/svc", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    environment:
+      SB_PORT: "8081"
+      SB_GRPC_PORT: "9081"
+      SB_CONFIG: /config.yaml
+      SB_INTERNAL_SECRET: staffbot-internal-0123456789
+      SB_POSTGRES_DSN: "postgres://im:im@postgres:5432/staffbot?sslmode=disable"
+      SB_REDIS_ADDR: "redis:6379"
+      SB_AUTH_JWT_SECRET: staffbot-dev-jwt-secret-0123456789
+      SB_CRYPTO_KEY: staffbot-dev-envelope-key-0123456789
+      SB_CP_GRPC: "control-plane:9082"
+      SB_RT_GRPC: "runtime:9083"
+      SB_IM_BASE_URL: "http://127.0.0.1:8081"
+      SB_OBJSTORE_BACKEND: local
+      SB_OBJSTORE_DIR: /var/lib/staffbot/objects
+    volumes:
+      - objdata:/var/lib/staffbot/objects
+    ports: ["8081:8081"]

@@ -1,0 +1,10 @@
+.git
+.ai
+bin
+scratch
+docs
+web/node_modules
+web/dist
+python/.venv
+**/__pycache__
+*.log

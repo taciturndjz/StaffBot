@@ -1,0 +1,13 @@
+# StaffBot 全栈编排入口：只做 include，不写业务。
+# 日常：make infra（中间件）→ make dev SVC=runtime
+# 全栈：make up（--profile core）
+# 单服务：make release/deploy SVC=<svc> SB_TAG=<tag>
+name: staffbot
+
+include:
+  - infra/compose.yaml
+  - services/im-gateway.yaml
+  - services/control-plane.yaml
+  - services/runtime.yaml
+  - services/capability-hub.yaml
+  - services/trigger-svc.yaml

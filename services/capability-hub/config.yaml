@@ -1,0 +1,18 @@
+# capability-hub 独占配置（只含本服务读取的字段；未知字段启动即失败）
+env: dev
+http_port: 8084
+grpc_port: 9084
+
+# 对象存储（工作区附件/产物/基线 manifest）。生产多副本必须 s3（local 各副本不共享）。
+objects:
+  backend: local
+  dir: /var/lib/staffbot/objects
+  s3:
+    endpoint: ""
+    bucket: ""
+    region: "us-east-1"
+    access_key: ""
+    secret_key: ""
+    path_style: true
+
+internal_secret: dev://staffbot-internal-0123456789

@@ -1,0 +1,6448 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "StaffBot Console API",
+    "version": "0.2.0",
+    "description": "控制台 API（契约 §4）。统一前缀 /api/console/v1；错误体固定 {code,message,details,request_id}。"
+  },
+  "servers": [
+    {
+      "url": "/api/console/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "SB-DSL-1003"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "request_id": {
+            "type": "string"
+          }
+        }
+      },
+      "Member": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "enterprise_admin",
+                "admin",
+                "member"
+              ]
+            }
+          },
+          "primary_role": {
+            "type": "string",
+            "enum": [
+              "enterprise_admin",
+              "admin",
+              "member"
+            ]
+          },
+          "is_admin": {
+            "type": "boolean",
+            "description": "企业管理员或团队管理员"
+          },
+          "is_enterprise_admin": {
+            "type": "boolean"
+          },
+          "manager_id": {
+            "type": "string",
+            "description": "直属管理员（Team Leader），空表示由企业管理员兜底审批"
+          },
+          "manager_name": {
+            "type": "string"
+          },
+          "perm_epoch": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "avatar_url": {
+            "type": "string"
+          },
+          "team_name": {
+            "type": "string"
+          },
+          "permission_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "仅成员列表接口填充：有效权限键"
+          }
+        }
+      },
+      "Permissions": {
+        "type": "object",
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "permission_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "is_enterprise_admin": {
+            "type": "boolean"
+          },
+          "primary_role": {
+            "type": "string",
+            "enum": [
+              "enterprise_admin",
+              "admin",
+              "member"
+            ]
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "description": "邮箱 + 密码登录（dev-login 仍接受 email/member_id，仅 dev 环境）",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72
+          },
+          "member_id": {
+            "type": "string",
+            "description": "仅 dev-login 使用"
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "member": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "permission_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "is_enterprise_admin": {
+            "type": "boolean"
+          },
+          "primary_role": {
+            "type": "string",
+            "enum": [
+              "enterprise_admin",
+              "admin",
+              "member"
+            ]
+          },
+          "expires_at": {
+            "type": "integer"
+          }
+        }
+      },
+      "ValidationIssue": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "SB-DSL-1003"
+          },
+          "message": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "string"
+          }
+        }
+      },
+      "EmployeeVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "employee_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "dsl_hash": {
+            "type": "string"
+          },
+          "dsl": {
+            "$ref": "#/components/schemas/AgentSpec"
+          },
+          "basic_config": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "历史展示摘要（不再作为可编辑输入）"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        }
+      },
+      "ChannelBinding": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "provider_tenant_id": {
+            "type": "string"
+          },
+          "webhook_url": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trigger_rule": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "Employee": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "advanced"
+            ]
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "visibility_scope": {
+            "type": "string",
+            "enum": [
+              "only_me",
+              "specific",
+              "team",
+              "all"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending_approval",
+              "published",
+              "rejected",
+              "disabled"
+            ]
+          },
+          "current_version_id": {
+            "type": "string"
+          },
+          "current_version": {
+            "$ref": "#/components/schemas/EmployeeVersion"
+          },
+          "basic_config": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "历史展示摘要（只读，不再作为可编辑输入）"
+          },
+          "dsl": {
+            "$ref": "#/components/schemas/AgentSpec"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelBinding"
+            }
+          },
+          "pending_approval": {
+            "$ref": "#/components/schemas/ApprovalRequest"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "latest_approval": {
+            "$ref": "#/components/schemas/ApprovalRequest"
+          },
+          "owner_name": {
+            "type": "string"
+          },
+          "owner_email": {
+            "type": "string"
+          },
+          "channel_count": {
+            "type": "integer"
+          },
+          "owner_avatar": {
+            "type": "string"
+          },
+          "team_leader_id": {
+            "type": "string"
+          },
+          "team_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "is_favorited": {
+            "type": "boolean"
+          },
+          "favorited_at": {
+            "type": "string"
+          },
+          "favorite_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "ApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "employee_publish",
+              "channel_bind",
+              "access_share"
+            ]
+          },
+          "applicant_id": {
+            "type": "string"
+          },
+          "applicant_name": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "cancelled"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "reviewer_id": {
+            "type": "string"
+          },
+          "review_comment": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "reviewed_at": {
+            "type": "string"
+          },
+          "assignee_id": {
+            "type": "string",
+            "description": "空表示路由给企业管理员池"
+          },
+          "assignee_name": {
+            "type": "string"
+          },
+          "routing_note": {
+            "type": "string",
+            "description": "payload.routing_note：自动升级原因（禁止静默降级）"
+          },
+          "applicant_avatar": {
+            "type": "string"
+          }
+        }
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "employee_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "paused",
+              "resumable",
+              "cancelling",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "outputs": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "error_code": {
+            "type": "string"
+          },
+          "error_detail": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "finished_at": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunEvent"
+            }
+          }
+        }
+      },
+      "RunEvent": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "occurred_at_ms": {
+            "type": "integer"
+          }
+        }
+      },
+      "PendingApproval": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "employee_id": {
+            "type": "string"
+          },
+          "employee_name": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "interaction_kind": {
+            "type": "string",
+            "enum": [
+              "approval",
+              "ask_user",
+              "form_input"
+            ],
+            "description": "form_input 时 payload 为 FormSchema{title,description,fields[]}，提交时 decision 为 JSON 字符串 {\"field_name\": value}"
+          },
+          "payload": {
+            "type": "object",
+            "description": "form_input 时为 FormSchema{title,description,fields[]}",
+            "additionalProperties": true
+          }
+        }
+      },
+      "Channel": {
+        "type": "object",
+        "properties": {
+          "channel_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "feishu",
+              "dingtalk",
+              "webhook",
+              "web"
+            ]
+          },
+          "provider_tenant_id": {
+            "type": "string"
+          },
+          "webhook_id": {
+            "type": "string"
+          },
+          "webhook_url": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "masked_credentials": {
+            "type": "string",
+            "example": "***"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "actor_type": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "resource_type": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "actor_name": {
+            "type": "string",
+            "description": "操作人真实姓名（审计页直接展示）"
+          }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72
+          },
+          "display_name": {
+            "type": "string",
+            "description": "缺省取邮箱前缀"
+          },
+          "team_name": {
+            "type": "string",
+            "description": "必须命中 cp.team；不填则未分组"
+          }
+        }
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "required": [
+          "old_password",
+          "new_password"
+        ],
+        "properties": {
+          "old_password": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72
+          }
+        }
+      },
+      "CreateMemberRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 72
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "enterprise_admin",
+              "admin",
+              "member"
+            ],
+            "default": "member",
+            "description": "团队管理员只能创建 member"
+          },
+          "manager_id": {
+            "type": "string",
+            "description": "直属管理员；团队管理员强制为自己"
+          },
+          "team_name": {
+            "type": "string",
+            "description": "所属分组/团队名称；留空时默认继承直属管理员的分组"
+          }
+        }
+      },
+      "MemberStatusRequest": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          }
+        }
+      },
+      "MemberManagerUpdate": {
+        "type": "object",
+        "required": [
+          "manager_id"
+        ],
+        "properties": {
+          "manager_id": {
+            "type": "string"
+          }
+        }
+      },
+      "MemberTeamUpdate": {
+        "type": "object",
+        "properties": {
+          "team_name": {
+            "type": "string"
+          },
+          "create_team": {
+            "type": "boolean",
+            "description": "管理员可内联新建分组"
+          }
+        }
+      },
+      "DirectoryMember": {
+        "type": "object",
+        "description": "通讯录最小公开字段（不含权限/密码/epoch）",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "avatar_url": {
+            "type": "string"
+          },
+          "primary_role": {
+            "type": "string",
+            "enum": [
+              "enterprise_admin",
+              "admin",
+              "member"
+            ]
+          },
+          "dept_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "manager_id": {
+            "type": "string"
+          },
+          "team_name": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileUpdate": {
+        "type": "object",
+        "required": [
+          "display_name"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 30,
+            "description": "真实姓名（改名需 profile.rename 开关）"
+          },
+          "avatar_url": {
+            "type": "string"
+          },
+          "team_name": {
+            "type": "string"
+          }
+        }
+      },
+      "FavoriteUpdate": {
+        "type": "object",
+        "required": [
+          "favorited"
+        ],
+        "properties": {
+          "favorited": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ModelRoute": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "route_ref": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "api_key_masked": {
+            "type": "string"
+          },
+          "has_api_key": {
+            "type": "boolean"
+          },
+          "fallback_model": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "owner_name": {
+            "type": "string"
+          },
+          "owner_scope": {
+            "type": "string",
+            "enum": [
+              "org",
+              "mine",
+              "other"
+            ],
+            "description": "org=组织级；mine=我的 BYOK；other=他人的个人模型"
+          },
+          "usable": {
+            "type": "boolean",
+            "description": "当前登录者是否有使用权（由授权表计算）"
+          },
+          "is_org": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ModelRouteInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model_name": {
+            "type": "string"
+          },
+          "base_url": {
+            "type": "string"
+          },
+          "api_key": {
+            "type": "string"
+          },
+          "fallback_model": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ModelRouteTestResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "latency_ms": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Team": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "leader_id": {
+            "type": "string"
+          },
+          "leader_name": {
+            "type": "string"
+          },
+          "member_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "DirectoryTeam": {
+        "type": "object",
+        "description": "注册页可读的最小分组视图",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "member_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "TeamInput": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40
+          },
+          "description": {
+            "type": "string"
+          },
+          "leader_id": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "上级部门 id；空 = 根节点"
+          }
+        }
+      },
+      "KnowledgeSource": {
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "target",
+          "kind",
+          "title",
+          "chars",
+          "status",
+          "created_at",
+          "synced_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "synced_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "chunks": {
+            "type": "integer",
+            "description": "切片数（运行时向量检索的单位）"
+          },
+          "created_by": {
+            "type": "string"
+          }
+        }
+      },
+      "KnowledgeBatchResult": {
+        "type": "object",
+        "required": [
+          "items",
+          "failed"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSource"
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "url",
+                "code",
+                "message"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "NotifyConfig": {
+        "type": "object",
+        "required": [
+          "channel_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "chat_id": {
+            "type": "string"
+          },
+          "chat_name": {
+            "type": "string"
+          },
+          "on_approval_created": {
+            "type": "boolean"
+          },
+          "on_approval_decided": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        }
+      },
+      "ScheduleConfig": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "visual",
+              "cron"
+            ]
+          },
+          "cron": {
+            "type": "string"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "hourly",
+              "daily",
+              "weekly"
+            ]
+          },
+          "hour": {
+            "type": "integer"
+          },
+          "minute": {
+            "type": "integer"
+          },
+          "weekday": {
+            "type": "integer"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentSchedule": {
+        "type": "object",
+        "required": [
+          "id",
+          "employee_id",
+          "cron"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "employee_id": {
+            "type": "string"
+          },
+          "cron": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "next_run_at": {
+            "type": "string"
+          },
+          "last_run_at": {
+            "type": "string"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleConfig"
+          },
+          "retry_count": {
+            "type": "integer",
+            "description": "当前重试次数（失败后按退避重试，成功清零）"
+          },
+          "missed_count": {
+            "type": "integer",
+            "description": "上次 tick 跳过的错过触发次数"
+          },
+          "title": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "public"
+            ]
+          },
+          "cloned_from": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "channel_id",
+          "chat_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "chat_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "require_mention": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "team_name": {
+            "type": "string",
+            "description": "群绑定的归属部门；空=未绑定（回退提问人团队）"
+          }
+        }
+      },
+      "MyIMBinding": {
+        "type": "object",
+        "required": [
+          "channel_id",
+          "provider",
+          "provider_user_id"
+        ],
+        "properties": {
+          "channel_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "provider_user_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          }
+        }
+      },
+      "MyAgentMode": {
+        "type": "object",
+        "properties": {
+          "employee_id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "plan",
+              "default",
+              "accept_edits",
+              "bypass"
+            ]
+          },
+          "creator_default": {
+            "type": "string",
+            "description": "创建者在 DSL 里给的默认模式"
+          },
+          "overridden": {
+            "type": "boolean",
+            "description": "true=使用者自己覆盖过"
+          }
+        }
+      },
+      "UserMemory": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "agent_id": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "source_run_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentSpec": {
+        "type": "object",
+        "required": [
+          "identity",
+          "model"
+        ],
+        "description": "AgentSpec：Agent 的唯一直言式规格（身份/模型/记忆/知识/工具/护栏），运行期由 Agent Harness 执行",
+        "properties": {
+          "identity": {
+            "type": "object",
+            "required": [
+              "display_name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              },
+              "avatar": {
+                "type": "string"
+              },
+              "soul_md": {
+                "type": "string",
+                "description": "角色与准则（SOUL.md）"
+              },
+              "opening_statement": {
+                "type": "string"
+              },
+              "suggested_questions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "model": {
+            "type": "object",
+            "properties": {
+              "route": {
+                "type": "string",
+                "example": "route:default-chat"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "top_p": {
+                "type": "number"
+              },
+              "max_output_tokens": {
+                "type": "integer"
+              }
+            }
+          },
+          "memory": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "window_turns": {
+                "type": "integer"
+              },
+              "auto_compact": {
+                "type": "boolean"
+              },
+              "compact_threshold_tokens": {
+                "type": "integer"
+              },
+              "long_term_enabled": {
+                "type": "boolean"
+              }
+            }
+          },
+          "knowledge": {
+            "type": "object",
+            "properties": {
+              "source_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "top_k": {
+                "type": "integer"
+              },
+              "hybrid_enabled": {
+                "type": "boolean"
+              },
+              "feishu_auth_mode": {
+                "type": "string"
+              }
+            }
+          },
+          "tools": {
+            "type": "object",
+            "properties": {
+              "builtin": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "mcp_servers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "deferred_threshold": {
+                "type": "integer"
+              }
+            }
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "guardrails": {
+            "type": "object",
+            "properties": {
+              "default_permission_mode": {
+                "type": "string",
+                "enum": [
+                  "plan",
+                  "default",
+                  "accept_edits",
+                  "bypass"
+                ]
+              },
+              "approval_rules": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tool_pattern": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny",
+                        "require_approval"
+                      ]
+                    }
+                  }
+                }
+              },
+              "budget": {
+                "type": "object",
+                "properties": {
+                  "max_steps": {
+                    "type": "integer"
+                  },
+                  "max_tokens": {
+                    "type": "integer"
+                  },
+                  "max_elapsed_ms": {
+                    "type": "integer"
+                  },
+                  "max_tool_failures": {
+                    "type": "integer",
+                    "description": "同一工具在本次会话内的故障熔断阈值（默认 3）"
+                  }
+                }
+              },
+              "hooks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "event": {
+                      "type": "string",
+                      "enum": [
+                        "BeforeRun",
+                        "BeforeModel",
+                        "PreToolUse",
+                        "PostToolUse",
+                        "OnStop"
+                      ]
+                    },
+                    "handler": {
+                      "type": "string"
+                    },
+                    "max_retries": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "CapabilityChip": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "use_cases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permission_note": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "unavailable_hint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "permission_note",
+          "available"
+        ]
+      },
+      "QuickBuildRequest": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "interview",
+              "synthesize"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "string"
+          },
+          "template_id": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "knowledge_source_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model_route": {
+            "type": "string"
+          },
+          "permission_mode": {
+            "type": "string",
+            "enum": [
+              "plan",
+              "default",
+              "accept_edits",
+              "bypass"
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string"
+                },
+                "answer": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "answers": {
+            "type": "array",
+            "description": "一次提交多题答复（优先于 history；老客户端只传 history 仍兼容）",
+            "items": {
+              "type": "object",
+              "required": [
+                "question",
+                "answer"
+              ],
+              "properties": {
+                "question": {
+                  "type": "string"
+                },
+                "answer": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "QuickQuestion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "recommended": {
+            "type": "string"
+          },
+          "allow_custom": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      },
+      "QuickBuildResponse": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "$ref": "#/components/schemas/AgentSpec"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickQuestion"
+            }
+          },
+          "summary": {
+            "type": "string"
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "true=本步没有真模型参与（dry_run/无 Key/输出不可用），结果为确定性模板"
+          }
+        },
+        "required": [
+          "degraded"
+        ]
+      },
+      "RemindCandidate": {
+        "type": "object",
+        "required": [
+          "member_id",
+          "name",
+          "role",
+          "im_bound",
+          "cooldown_remaining_sec"
+        ],
+        "properties": {
+          "member_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "description": "enterprise_admin | admin | member"
+          },
+          "team_name": {
+            "type": "string"
+          },
+          "im_bound": {
+            "type": "boolean",
+            "description": "是否已绑定企业 IM（未绑定的催办会失败）"
+          },
+          "binding_note": {
+            "type": "string",
+            "description": "无法确认绑定状态时的原因（禁止静默）"
+          },
+          "cooldown_remaining_sec": {
+            "type": "integer",
+            "description": ">0 表示 10 分钟防刷冷却中，暂不可催"
+          }
+        }
+      },
+      "RemindResult": {
+        "type": "object",
+        "required": [
+          "sent",
+          "skipped_cooldown",
+          "failed"
+        ],
+        "properties": {
+          "sent": {
+            "type": "array",
+            "description": "已送达",
+            "items": {
+              "type": "object",
+              "properties": {
+                "member_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "skipped_cooldown": {
+            "type": "array",
+            "description": "10 分钟内已催过，本次跳过",
+            "items": {
+              "type": "object",
+              "properties": {
+                "member_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "remaining_sec": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "failed": {
+            "type": "array",
+            "description": "发送失败（含原因，如「对方未绑定 IM」）",
+            "items": {
+              "type": "object",
+              "properties": {
+                "member_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CreateAgentRequest": {
+        "type": "object",
+        "required": [
+          "spec"
+        ],
+        "description": "创建 Agent 的请求信封：spec 是唯一的文档字段（没有基础表单编译路径）",
+        "properties": {
+          "spec": {
+            "$ref": "#/components/schemas/AgentSpec"
+          },
+          "name": {
+            "type": "string",
+            "description": "URL slug；留空由 display_name 生成"
+          },
+          "description": {
+            "type": "string"
+          },
+          "visibility_scope": {
+            "type": "string",
+            "enum": [
+              "only_me",
+              "team",
+              "all"
+            ]
+          }
+        }
+      },
+      "Skill": {
+        "type": "object",
+        "required": [
+          "name",
+          "description"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "小写字母/数字/-/_，≤64 字符"
+          },
+          "description": {
+            "type": "string",
+            "description": "一句话：什么时候该用这个技能"
+          },
+          "version": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "SKILL.md 正文（列表接口不返回）"
+          }
+        }
+      },
+      "SkillList": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Skill"
+            }
+          }
+        }
+      },
+      "MCPServer": {
+        "type": "object",
+        "required": [
+          "name",
+          "endpoint_url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "小写字母/数字/-/_，≤64 字符"
+          },
+          "endpoint_url": {
+            "type": "string",
+            "description": "只允许 https；明文 http 需在 SB_MCP_ALLOWLIST 显式放行"
+          },
+          "auth_mode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bearer",
+              "obo"
+            ]
+          },
+          "credentials": {
+            "type": "string",
+            "description": "只在写入时出现；空=保留既有凭据"
+          },
+          "allow_service_fallback": {
+            "type": "boolean",
+            "description": "OBO 不可用时是否允许降级服务账号（必须显式标 degraded）"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "timeout_ms": {
+            "type": "integer"
+          },
+          "has_credentials": {
+            "type": "boolean",
+            "description": "只返有无，绝不返凭据"
+          },
+          "tool_count": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "MCPServerList": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MCPServer"
+            }
+          }
+        }
+      },
+      "MCPTestResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "tool_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "required": [
+          "object_key",
+          "filename"
+        ],
+        "properties": {
+          "object_key": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      },
+      "AvatarRef": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "同源地址（/api/console/v1/avatars/...），直接用作 <img src> 或写进 spec.identity.avatar"
+          },
+          "object_key": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": "integer"
+          }
+        }
+      },
+      "SteerResult": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "NOT_RUNNING",
+              "QUEUE_FULL",
+              "NOT_FOUND"
+            ]
+          },
+          "queue_depth": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "RunTrace": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "linked_span_ctx": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total_duration_ms": {
+            "type": "integer"
+          },
+          "total_tokens": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceStep"
+            }
+          }
+        }
+      },
+      "TraceStep": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "started_at_ms": {
+            "type": "integer"
+          },
+          "duration_ms": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": "integer"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "args_hash": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "degraded": {
+            "type": "boolean"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatGroupView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "chat_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "require_mention": {
+            "type": "boolean"
+          },
+          "team_name": {
+            "type": "string",
+            "description": "已绑定的归属部门；空=未绑定"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        }
+      },
+      "TriggerLog": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_kind": {
+            "type": "string",
+            "description": "schedule | webhook"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "employee_id": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "triggered | suppressed | failed"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "triggered_at": {
+            "type": "string"
+          }
+        }
+      },
+      "SchedulePreviewInput": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "自然语言，例如「每工作日早上九点」"
+          },
+          "mode": {
+            "type": "string",
+            "description": "daily | weekly | monthly | cron"
+          },
+          "cron": {
+            "type": "string",
+            "description": "mode=cron 时直接给表达式"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "SchedulePreview": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "next_runs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "true=自然语言没被模型理解，用了确定性解析"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "Conversation": {
+        "type": "object",
+        "properties": {
+          "conversation_key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "integer"
+          },
+          "last_at_ms": {
+            "type": "integer"
+          }
+        }
+      },
+      "ConversationRun": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "error_code": {
+            "type": "string"
+          },
+          "created_at_ms": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "统一错误体",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "Id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "paths": {
+    "/auth/dev-login": {
+      "post": {
+        "operationId": "devLogin",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "短时 JWT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/me/permissions": {
+      "get": {
+        "operationId": "getMyPermissions",
+        "responses": {
+          "200": {
+            "description": "当前成员权限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permissions"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/approvals": {
+      "get": {
+        "operationId": "listApprovals",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mine",
+                "todo",
+                "handled",
+                "records"
+              ],
+              "default": "mine"
+            },
+            "description": "mine=我发起；todo=待我审批；handled=我已处理；records=全企业记录（仅企业管理员）"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "申请单列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApprovalRequest"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createApproval",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "target_type": {
+                    "type": "string"
+                  },
+                  "target_id": {
+                    "type": "string"
+                  },
+                  "payload": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "申请单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/approvals/{id}/decide": {
+      "post": {
+        "operationId": "decideApproval",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新后的申请单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/pending-approvals": {
+      "get": {
+        "operationId": "listPendingApprovals",
+        "responses": {
+          "200": {
+            "description": "运行期 HITL 待办",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PendingApproval"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}": {
+      "get": {
+        "operationId": "getRun",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "运行详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/resume": {
+      "post": {
+        "operationId": "resumeRun",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "task_id",
+                  "decision"
+                ],
+                "properties": {
+                  "task_id": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string",
+                    "description": "approve|deny 用于人工审批；form_input 挂起时这里传表单 JSON 字符串 {\"field_name\": value}（缺必填返回 409 SB-RUN-4051 且不消耗 pending）。"
+                  },
+                  "form_values": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "恢复结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "RESUMED",
+                        "DUPLICATE",
+                        "CONFLICT",
+                        "EXPIRED",
+                        "NOT_ALLOWED"
+                      ]
+                    },
+                    "toast": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "$ref": "#/components/schemas/Run"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/members": {
+      "get": {
+        "operationId": "listMembers",
+        "responses": {
+          "200": {
+            "description": "成员列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200
+            },
+            "description": "每页条数（1~500，默认 200）"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "上一页最后一条成员的 id；空 = 第一页。下一页游标见响应头 X-Next-Cursor"
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createMember",
+        "summary": "管理员创建账号（member/admin）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/members/{id}/roles": {
+      "get": {
+        "operationId": "getMemberRoles",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "角色",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "member_id": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "perm_epoch": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMemberRoles",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新后角色",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "member_id": {
+                      "type": "string"
+                    },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "perm_epoch": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "调整成员角色（仅企业管理员；enterprise_admin | admin | member）",
+        "description": "单角色模型；降级/停用管理员时其待办自动升级至企业管理员池"
+      }
+    },
+    "/channels": {
+      "get": {
+        "operationId": "listChannels",
+        "responses": {
+          "200": {
+            "description": "渠道列表（凭据掩码）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "upsertChannel",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "provider"
+                ],
+                "properties": {
+                  "channel_id": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "feishu",
+                      "dingtalk",
+                      "webhook",
+                      "web"
+                    ]
+                  },
+                  "provider_tenant_id": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "credentials_json": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "渠道（凭据掩码）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/channels/{id}": {
+      "put": {
+        "operationId": "updateChannel",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "provider_tenant_id": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "credentials_json": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "渠道（凭据掩码）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteChannel",
+        "summary": "删除渠道（管理员；派生数据一并清理）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已删除",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "operationId": "listAudit",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 100
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "审计条目",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntry"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/channels/catalog": {
+      "get": {
+        "operationId": "listChannelCatalog",
+        "responses": {
+          "200": {
+            "description": "只读渠道目录（不含凭据）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "login",
+        "security": [],
+        "summary": "邮箱密码登录",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功（含 permission_keys 与 is_admin）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "operationId": "register",
+        "security": [],
+        "summary": "自助注册普通用户（默认 member 角色）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "注册成功并直接返回会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/me/password": {
+      "post": {
+        "operationId": "changePassword",
+        "summary": "修改当前账号密码",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "修改成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/members/{id}/status": {
+      "put": {
+        "operationId": "setMemberStatus",
+        "summary": "启用/停用成员（停用立即踢出旧会话）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents": {
+      "get": {
+        "operationId": "listEmployeesAgent",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mine",
+                "available",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "员工列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Employee"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createEmployeeAgent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAgentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Employee"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/{id}": {
+      "get": {
+        "operationId": "getEmployeeAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "员工详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Employee"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAgent",
+        "summary": "删除 Agent（本人草稿/驳回可直删；已上线需 employee.delete，否则转审批）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已删除",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/{id}/dsl": {
+      "put": {
+        "operationId": "saveDSLAgent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentSpec"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "校验通过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "spec": {
+                      "$ref": "#/components/schemas/AgentSpec"
+                    },
+                    "dsl_hash": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ValidationIssue"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "逐条校验错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ValidationIssue"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ]
+      }
+    },
+    "/agents/{id}/channels": {
+      "put": {
+        "operationId": "bindChannelsAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channel_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "trigger_rule": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "绑定结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelBinding"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/{id}/versions": {
+      "post": {
+        "operationId": "createVersionAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "不可变版本",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeVersion"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/{id}/submit-approval": {
+      "post": {
+        "operationId": "submitApprovalAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "comment": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "申请单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/{id}/publish": {
+      "post": {
+        "operationId": "publishEmployeeAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dsl_hash": {
+                    "type": "string"
+                  },
+                  "version_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已发布",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Employee"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "发布门禁未通过（SB-EVAL-1001）：details 含 report_id / 逐指标 delta / 失败用例",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/{id}/access": {
+      "get": {
+        "operationId": "getEmployeeAccessAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "可见范围与协作者",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "visibility_scope": {
+                      "type": "string"
+                    },
+                    "acl": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subject_type": {
+                            "type": "string"
+                          },
+                          "subject_id": {
+                            "type": "string"
+                          },
+                          "effect": {
+                            "type": "string"
+                          },
+                          "permissions": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setEmployeeAccessAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "visibility_scope": {
+                    "type": "string",
+                    "enum": [
+                      "only_me",
+                      "specific",
+                      "team",
+                      "all"
+                    ]
+                  },
+                  "acl": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "subject_type": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "dept",
+                            "role"
+                          ]
+                        },
+                        "subject_id": {
+                          "type": "string"
+                        },
+                        "effect": {
+                          "type": "string",
+                          "enum": [
+                            "allow",
+                            "deny"
+                          ]
+                        },
+                        "permissions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/{id}/simulate": {
+      "post": {
+        "operationId": "simulateEmployeeAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "conversation_key": {
+                    "type": "string"
+                  },
+                  "reset_conversation": {
+                    "type": "boolean"
+                  },
+                  "variables": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "description": "true 时提交后立刻返回（status 可能是 running），前端轮询到终态；运行中纠偏需要它"
+                  },
+                  "model_route": {
+                    "type": "string",
+                    "description": "本次运行的模型覆盖（route:xxx）；空=用 Agent 设定。可用性由服务端校验。"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "试跑 run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/agents": {
+      "get": {
+        "operationId": "adminListEmployeesAlias",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "team"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "全局员工列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Employee"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/agents/{id}/disable": {
+      "post": {
+        "operationId": "disableEmployeeAlias",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已下线"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/members/{id}/manager": {
+      "put": {
+        "operationId": "setMemberManager",
+        "summary": "调整直属管理员（仅企业管理员）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberManagerUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/members/{id}/team": {
+      "put": {
+        "operationId": "setMemberTeam",
+        "summary": "调整成员分组（可内联建组）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberTeamUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/me/profile": {
+      "put": {
+        "operationId": "updateMyProfile",
+        "summary": "更新本人真实姓名/头像/团队（改名需审批）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新后的成员",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/directory/members": {
+      "get": {
+        "operationId": "directoryMembers",
+        "summary": "全员通讯录（最小公开字段）",
+        "responses": {
+          "200": {
+            "description": "通讯录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DirectoryMember"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/approvals/{id}/cancel": {
+      "post": {
+        "operationId": "cancelApproval",
+        "summary": "申请人撤回待审批申请",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已撤回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/{id}/favorite": {
+      "post": {
+        "operationId": "setFavorite",
+        "summary": "收藏/取消收藏 Agent（幂等）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavoriteUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "收藏状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/agents/{id}/transfer-owner": {
+      "post": {
+        "operationId": "transferEmployeeOwner",
+        "summary": "Agent 资产交接（EA 全企业 / Leader 本团队）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已交接",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "new_owner_id"
+                ],
+                "properties": {
+                  "new_owner_id": {
+                    "type": "string",
+                    "description": "新负责人 member id"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/agents/{id}/restore": {
+      "post": {
+        "operationId": "restoreEmployee",
+        "summary": "将紧急下线（disabled）的 Agent 恢复为草稿",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已恢复为草稿",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/models/routes": {
+      "get": {
+        "tags": [
+          "models"
+        ],
+        "operationId": "listModelRoutes",
+        "summary": "我能选的模型（含可用性与归属）",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModelRoute"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "models"
+        ],
+        "operationId": "createMyModelRoute",
+        "summary": "添加我自己的模型（BYOK，Key 只写不读）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRouteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRoute"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "409": {
+            "description": "名称冲突 / 不允许的操作"
+          },
+          "422": {
+            "description": "参数不合法"
+          }
+        }
+      }
+    },
+    "/admin/model-routes": {
+      "get": {
+        "operationId": "adminListModelRoutes",
+        "summary": "列出全部模型路由（仅企业管理员）",
+        "responses": {
+          "200": {
+            "description": "模型路由列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModelRoute"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "adminCreateModelRoute",
+        "summary": "创建模型路由与加密供应商凭据（仅企业管理员）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRouteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRoute"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/model-routes/{id}": {
+      "put": {
+        "operationId": "adminUpdateModelRoute",
+        "summary": "更新模型路由（仅企业管理员）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRouteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRoute"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "adminDeleteModelRoute",
+        "summary": "删除非默认模型路由（仅企业管理员）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已删除",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/model-routes/{id}/test": {
+      "post": {
+        "operationId": "adminTestModelRoute",
+        "summary": "测试模型路由连通性（仅企业管理员）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "测试结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/teams": {
+      "get": {
+        "operationId": "publicTeams",
+        "security": [],
+        "summary": "分组字典（免登录可读，供注册页下拉）",
+        "responses": {
+          "200": {
+            "description": "标准分组",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DirectoryTeam"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/teams": {
+      "get": {
+        "operationId": "listTeams",
+        "summary": "分组字典完整行（含 id/负责人/人数）",
+        "responses": {
+          "200": {
+            "description": "分组",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Team"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTeam",
+        "summary": "新建标准分组",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/teams/{id}": {
+      "put": {
+        "operationId": "updateTeam",
+        "summary": "改名/改描述/改负责人（改名级联成员）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTeam",
+        "summary": "删除分组（非空需 transfer_to）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已删除",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "transfer_to": {
+                    "type": "string",
+                    "description": "团队下仍有成员时的迁移目标团队名"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/knowledge/sources": {
+      "get": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "listKnowledgeSources",
+        "summary": "知识源列表（不含正文）",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/KnowledgeSource"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "createKnowledgeSource",
+        "summary": "添加飞书文档知识源并立即同步",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "飞书 /docx/ 或 /wiki/ 链接"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSource"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "凭证缺失 / 链接不支持 / 飞书无权限"
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{id}/sync": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "syncKnowledgeSource",
+        "summary": "重新拉取正文快照",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "知识源不存在"
+          },
+          "422": {
+            "description": "同步失败（凭证/权限/内容为空）"
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{id}": {
+      "delete": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "deleteKnowledgeSource",
+        "summary": "删除知识源（已保存的 Agent 快照不受影响）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "知识源不存在"
+          }
+        }
+      }
+    },
+    "/knowledge/sources/batch": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "createKnowledgeSourcesBatch",
+        "summary": "批量接入飞书文档（每行一个链接，最多 20 篇）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "urls"
+                ],
+                "properties": {
+                  "urls": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBatchResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不合法"
+          }
+        }
+      }
+    },
+    "/notify/configs": {
+      "get": {
+        "tags": [
+          "notify"
+        ],
+        "operationId": "listNotifyConfigs",
+        "summary": "IM 通知出口列表",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotifyConfig"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "notify"
+        ],
+        "operationId": "saveNotifyConfig",
+        "summary": "新增/更新通知出口",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotifyConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifyConfig"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权管理"
+          }
+        }
+      }
+    },
+    "/notify/configs/{id}": {
+      "delete": {
+        "tags": [
+          "notify"
+        ],
+        "operationId": "deleteNotifyConfig",
+        "summary": "删除通知出口",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          }
+        }
+      }
+    },
+    "/agents/{id}/schedules": {
+      "get": {
+        "tags": [
+          "schedule"
+        ],
+        "operationId": "listSchedules",
+        "summary": "列出该 Agent 的定时任务",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentSchedule"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "schedule"
+        ],
+        "operationId": "saveSchedule",
+        "summary": "创建/更新定时任务",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "schedule"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "schedule": {
+                    "$ref": "#/components/schemas/ScheduleConfig"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSchedule"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "cron 不合法"
+          }
+        }
+      }
+    },
+    "/schedules/{id}": {
+      "delete": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "deleteSchedule",
+        "summary": "删除定时任务（创建者）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "任务不存在或不是你的"
+          }
+        }
+      }
+    },
+    "/channels/groups": {
+      "get": {
+        "tags": [
+          "channels"
+        ],
+        "operationId": "listChatGroups",
+        "summary": "机器人已加入的群",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatGroup"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "channels"
+        ],
+        "operationId": "saveChatGroup",
+        "summary": "登记机器人已加入的群",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channel_id",
+                  "chat_id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "channel_id": {
+                    "type": "string"
+                  },
+                  "chat_id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "require_mention": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGroup"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数不合法"
+          }
+        }
+      }
+    },
+    "/channels/groups/{id}": {
+      "delete": {
+        "tags": [
+          "channels"
+        ],
+        "operationId": "deleteChatGroup",
+        "summary": "删除群登记",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          }
+        }
+      }
+    },
+    "/channels/bindings": {
+      "get": {
+        "tags": [
+          "channels"
+        ],
+        "operationId": "listMyBindings",
+        "summary": "我的 IM 身份绑定",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyIMBinding"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/channels/groups/join": {
+      "post": {
+        "tags": [
+          "channels"
+        ],
+        "operationId": "joinChatGroup",
+        "summary": "让机器人以应用身份加入群并登记（需 im:chat 权限）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channel_id",
+                  "chat_id"
+                ],
+                "properties": {
+                  "channel_id": {
+                    "type": "string"
+                  },
+                  "chat_id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGroup"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "缺少 channel.manage 权限"
+          },
+          "404": {
+            "description": "渠道不存在"
+          },
+          "501": {
+            "description": "该渠道不支持机器人入群"
+          },
+          "422": {
+            "description": "飞书侧拒绝（缺 im:chat / 未审核 / chat_id 不存在）"
+          }
+        }
+      }
+    },
+    "/knowledge/sources/{id}/reindex": {
+      "post": {
+        "tags": [
+          "knowledge"
+        ],
+        "operationId": "reindexKnowledgeSource",
+        "summary": "用库里的正文快照重建切片索引（不重新拉飞书）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSource"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "知识源不存在或不可见"
+          }
+        }
+      }
+    },
+    "/models/routes/{id}": {
+      "put": {
+        "tags": [
+          "models"
+        ],
+        "operationId": "updateMyModelRoute",
+        "summary": "更新自己（或管理员治理）的模型路由",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelRouteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRoute"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无权使用该模型路由（SB-MODEL-1007）"
+          },
+          "404": {
+            "description": "路由不存在或不是你的"
+          },
+          "409": {
+            "description": "名称冲突 / 不允许的操作"
+          },
+          "422": {
+            "description": "参数不合法"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "models"
+        ],
+        "operationId": "deleteModelRoute",
+        "summary": "删除模型路由（owner 或企业管理员）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无权使用该模型路由（SB-MODEL-1007）"
+          },
+          "404": {
+            "description": "路由不存在或不是你的"
+          },
+          "409": {
+            "description": "名称冲突 / 不允许的操作"
+          }
+        }
+      }
+    },
+    "/models/routes/{id}/test": {
+      "post": {
+        "tags": [
+          "models"
+        ],
+        "operationId": "testModelRoute",
+        "summary": "连通测试（owner 或企业管理员）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRouteTestResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "无权使用该模型路由（SB-MODEL-1007）"
+          },
+          "404": {
+            "description": "路由不存在或不是你的"
+          }
+        }
+      }
+    },
+    "/schedules": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "listMySchedules",
+        "summary": "我创建的定时任务（跨 Agent 汇总）",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentSchedule"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "未登录"
+          }
+        }
+      }
+    },
+    "/schedules/plaza": {
+      "get": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "listPlazaSchedules",
+        "summary": "定时任务广场（全租户公开，复制即用）",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentSchedule"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/schedules/{id}/visibility": {
+      "put": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "setScheduleVisibility",
+        "summary": "把自己创建的定时任务发布到广场 / 下线",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "visibility"
+                ],
+                "properties": {
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "private",
+                      "public"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "任务不存在或不是你的"
+          }
+        }
+      }
+    },
+    "/schedules/{id}/clone": {
+      "post": {
+        "tags": [
+          "schedules"
+        ],
+        "operationId": "cloneSchedule",
+        "summary": "复制广场任务到我的 Agent（cron/时区/prompt 复制，运行归属我）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "employee_id"
+                ],
+                "properties": {
+                  "employee_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSchedule"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "任务不可复制 / 无权编辑目标 Agent"
+          }
+        }
+      }
+    },
+    "/agents/{id}/my-mode": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "getMyAgentMode",
+        "summary": "我对该 Agent 的权限模式（覆盖优先）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAgentMode"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "不可见"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "setMyAgentMode",
+        "summary": "设置我自己的权限模式（mode=reset 恢复创建者默认）",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mode"
+                ],
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "plan",
+                      "default",
+                      "accept_edits",
+                      "bypass",
+                      "reset"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAgentMode"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/me/memories": {
+      "get": {
+        "operationId": "listMyMemories",
+        "summary": "我的记忆（长期用户记忆，只看自己的）",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "记忆列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "memories": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserMemory"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/me/memories/{id}": {
+      "delete": {
+        "operationId": "deleteMyMemory",
+        "summary": "删除一条用户记忆（id=all 且带 agent_id 时清空该 Agent 下的记忆）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "name": "agent_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    },
+                    "cleared": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/capability-catalog": {
+      "get": {
+        "operationId": "listAgentCapabilities",
+        "summary": "快速创建的能力胶囊目录（前后端单一事实源）",
+        "responses": {
+          "200": {
+            "description": "能力目录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "capabilities": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CapabilityChip"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/agents/quick-build": {
+      "post": {
+        "operationId": "quickBuildAgent",
+        "summary": "快速创建：AI 追问（interview）或一键合成合法 AgentSpec（synthesize）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickBuildRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "追问列表或合成结果（degraded 表示没有真模型参与）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickBuildResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/knowledge/sources/text": {
+      "post": {
+        "operationId": "createTextKnowledgeSource",
+        "summary": "用正文创建知识源（.md/.txt/粘贴；与飞书源共用切片+向量+ACL 链路）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "markdown"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "markdown": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已创建并完成切片索引",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSource"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/approvals/{id}/remind-candidates": {
+      "get": {
+        "operationId": "listApprovalRemindCandidates",
+        "summary": "当前步骤有权限审批的人（含 IM 绑定状态与冷却剩余；仅申请人本人可查）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "候选审批人",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RemindCandidate"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/approvals/{id}/remind": {
+      "post": {
+        "operationId": "remindApproval",
+        "summary": "向所选审批人发 IM 催办（仅申请人本人；10 分钟冷却；越权 ID 403）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "approver_ids"
+                ],
+                "properties": {
+                  "approver_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "可选附言（≤120 字）"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "送达结果（含冷却跳过与失败原因）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemindResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/skills": {
+      "get": {
+        "operationId": "listSkills",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "upsertSkill",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Skill"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/skills/{name}": {
+      "parameters": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getSkill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateSkill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Skill"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSkill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/mcp-servers": {
+      "get": {
+        "operationId": "listMCPServers",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPServerList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "upsertMCPServer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MCPServer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/mcp-servers/{name}": {
+      "parameters": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "updateMCPServer",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MCPServer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMCPServer",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/admin/mcp-servers/{name}/test": {
+      "parameters": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "testMCPServer",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPTestResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/avatars": {
+      "post": {
+        "operationId": "uploadAvatar",
+        "summary": "上传图标（PNG/JPEG，≤200KB，长宽 ≤1024）：落对象存储，返回同源 url；不进 DB",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarRef"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/avatars/{key}": {
+      "get": {
+        "operationId": "getAvatar",
+        "security": [],
+        "summary": "公开读图标（能力 URL：key 不可猜测；只放行 tenants/*/avatars/*.png|jpg，附件与跨租户一律 404）",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "图片二进制（image/png | image/jpeg）"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/workspaces/upload": {
+      "post": {
+        "operationId": "uploadWorkspaceFile",
+        "summary": "multipart/form-data 上传附件（≤20MB，文件名清洗），返回对象存储引用",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/workspaces/file": {
+      "get": {
+        "operationId": "downloadWorkspaceFile",
+        "summary": "按对象 key 下载（强校验租户前缀，跨租户 404）",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "文件流",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/steer": {
+      "post": {
+        "operationId": "steerRun",
+        "summary": "运行中纠偏（插话）：把补充说明注入当前 run 的下一轮模型调用",
+        "description": "仅 run 发起人或租户管理员可调用；跨租户 404，跨成员 403。text 在下一轮模型调用前以 user 消息注入（不会拆散进行中的工具批）；若模型正准备收口，会再跑一轮。",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已入队",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SteerResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "run 不在 running 态（SB-RUN-1010）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "纠偏队列已满（SB-RUN-1011）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/responses/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/runs/{id}/trace": {
+      "get": {
+        "operationId": "getRunTrace",
+        "summary": "结构化轨迹视图（时间轴，已脱敏）",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "轨迹",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunTrace"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/channels/{channel_id}/group-bindings": {
+      "get": {
+        "operationId": "listChannelGroups",
+        "summary": "渠道下的群列表（含已绑定的归属部门）",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "群列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatGroupView"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/channels/{channel_id}/group-bindings/{chat_id}/team": {
+      "put": {
+        "operationId": "bindGroupTeam",
+        "summary": "绑定群的归属部门（空串=解绑）；群聊检索据此收紧木桶交集",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chat_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "team_name"
+                ],
+                "properties": {
+                  "team_name": {
+                    "type": "string",
+                    "description": "租户权威分组名；空串表示解除绑定（回退到「提问人所在团队」）"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/triggers/logs": {
+      "get": {
+        "operationId": "listTriggerLogs",
+        "summary": "触发历史（定时 + Webhook），带 run_id 可跳轨迹",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "触发历史",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TriggerLog"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/schedules/preview": {
+      "post": {
+        "operationId": "previewSchedule",
+        "summary": "自然语言/可视化周期 → cron + 未来 3 次触发时间",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchedulePreviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预览",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchedulePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/conversations": {
+      "get": {
+        "operationId": "listConversations",
+        "summary": "我的会话历史（按用户隔离）",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "会话列表（最近优先）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Conversation"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/conversations/runs": {
+      "get": {
+        "operationId": "listConversationRuns",
+        "summary": "某个会话里我自己的 run（回放用）",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "按时间升序",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConversationRun"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  }
+}

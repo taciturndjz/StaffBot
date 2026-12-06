@@ -1,0 +1,281 @@
+// Capability Hub 契约（契约 §3.3）：工具、Skill、外部 hook。
+syntax = "proto3";
+
+package staffbot.capability.v1;
+
+import "staffbot/common/v1/common.proto";
+
+option go_package = "staffbot/contracts/gen/go/staffbot/capability/v1;capabilityv1";
+
+service ToolService {
+  rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
+  rpc SearchTools(SearchToolsRequest) returns (SearchToolsResponse); // deferred 曝光
+  rpc CallTool(CallToolRequest) returns (stream ToolEvent);
+}
+
+message CallToolRequest {
+  string tenant_id = 1;
+  string run_id = 2;
+  string node_id = 3;
+  staffbot.common.v1.Principal principal = 4;
+  string tool = 5; // mcp:<server>.<tool>
+  bytes arguments = 6; // JSON，已由 runtime 校验 schema
+  int32 timeout_ms = 8;
+  bool dry_run = 9;
+  staffbot.common.v1.TraceContext trace = 10;
+  // 沙箱/权限：工具层不自行判断权限（PreToolUse 已在 runtime 收口），这里只做能力路由。
+  string workspace_id = 11;
+  string permission_mode = 12;
+  // 模型侧 tool_call id：用于大输出落盘命名（.tool-outputs/<call_id>.txt）与审计串联。
+  string call_id = 13;
+  reserved 7, 14; // 原 obo_token / obo_jti（MCP OBO 透传已移除）
+}
+
+message ToolEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_PROGRESS = 1;
+    KIND_RESULT = 2;
+    KIND_ERROR = 3;
+  }
+
+  Kind kind = 1;
+  bytes chunk = 2;
+  ToolResult result = 3;
+  staffbot.common.v1.Error error = 4;
+}
+
+service SkillService {
+  rpc GetSkill(GetSkillRequest) returns (GetSkillResponse); // 返回 SKILL.md 正文 + 可用文件清单
+  rpc ListSkills(ListSkillsRequest) returns (ListSkillsResponse); // 只返回 name/description（轻量）
+  // CRUD 走契约：control-plane 绝不直连 cap.skill（单 owner，AGENTS §5.2）。
+  rpc UpsertSkill(UpsertSkillRequest) returns (SkillInfo);
+  rpc DeleteSkill(DeleteSkillRequest) returns (DeleteSkillResponse);
+}
+
+service MCPService {
+  // 单 owner 在 capability-hub：control-plane 只做权限门与代理（AGENTS §5.2）。
+  rpc ListServers(ListMCPServersRequest) returns (ListMCPServersResponse);
+  rpc UpsertServer(UpsertMCPServerRequest) returns (MCPServerInfo);
+  rpc DeleteServer(DeleteMCPServerRequest) returns (DeleteMCPServerResponse);
+  // TestServer：10s 超时，返回连通状态 + 拉到的工具名预览（不落库）。
+  rpc TestServer(TestMCPServerRequest) returns (TestMCPServerResponse);
+}
+
+message ListMCPServersRequest {
+  string tenant_id = 1;
+  repeated string names = 2; // 空 = 全部（控制台选择器用）
+}
+
+message ListMCPServersResponse {
+  repeated MCPServerInfo servers = 1;
+}
+
+message MCPServerInfo {
+  string id = 1;
+  string tenant_id = 2;
+  string name = 3;
+  string endpoint_url = 4;
+  string auth_mode = 5; // none | bearer
+  bool has_credentials = 6; // 严禁返回明文凭据，只返「有没有」
+  bool enabled = 7;
+  int32 tool_count = 8;
+  string updated_at = 9;
+  reserved 10; // 原 allow_service_fallback（OBO 降级已移除）
+}
+
+message UpsertMCPServerRequest {
+  string tenant_id = 1;
+  string name = 2;         // ^[a-z0-9][a-z0-9_-]{0,63}$
+  string endpoint_url = 3; // 必须 https 或显式白名单内的 http（内网联调）
+  string auth_mode = 4;
+  bool enabled = 5;
+  reserved 6; // 原 allow_service_fallback
+  // credentials 只在写入时出现：空表示「不改动既有凭据」（避免编辑时被迫重填）。
+  string credentials = 7;
+  int32 timeout_ms = 8;
+  string actor_id = 9;
+}
+
+message DeleteMCPServerRequest {
+  string tenant_id = 1;
+  string name = 2;
+  string actor_id = 3;
+}
+
+message DeleteMCPServerResponse {
+  bool deleted = 1;
+}
+
+message TestMCPServerRequest {
+  string tenant_id = 1;
+  string name = 2; // 测试已存的那个
+}
+
+message TestMCPServerResponse {
+  bool ok = 1;
+  string message = 2;
+  repeated string tool_names = 3;
+  string error_kind = 4; // ""|business|transient|auth|fatal
+}
+
+// WorkspaceService 是「工作区文件」的唯一 owner（capability-hub）：
+// 对象存储 ↔ 沙箱的搬运在它这里，控制面只做鉴权与代理。
+service WorkspaceService {
+  // E1：对象存储 → /workspace/inputs/<safe_name>
+  rpc SyncInputs(SyncInputsRequest) returns (SyncInputsResponse);
+  // E1：/workspace/outputs/ → 对象存储（返回可下载引用）
+  rpc CollectOutputs(CollectOutputsRequest) returns (CollectOutputsResponse);
+}
+
+// WorkspaceFile 是对象存储里的一个文件引用（不含正文）。
+message WorkspaceFile {
+  string object_key = 1;
+  string filename = 2;
+  string content_type = 3;
+  int64 size_bytes = 4;
+  string sha256 = 5;
+}
+
+message SyncInputsRequest {
+  string tenant_id = 1;
+  string workspace_id = 2;
+  repeated WorkspaceFile files = 3;
+}
+
+message SyncInputsResponse {
+  repeated string paths = 1;          // 容器内路径（/workspace/inputs/<safe_name>）
+  repeated string skipped = 2;        // 被拒的文件与原因（超出数量/大小等）
+  int64 total_bytes = 3;
+}
+
+message CollectOutputsRequest {
+  string tenant_id = 1;
+  string workspace_id = 2;
+  string run_id = 3;
+}
+
+message CollectOutputsResponse {
+  repeated WorkspaceFile files = 1;
+  repeated string skipped = 2;
+}
+
+message ListToolsRequest {
+  string tenant_id = 1;
+  staffbot.common.v1.Principal principal = 2;
+  // 按 AgentSpec.tools.builtin 白名单拉取。**空 = 不返回任何沙箱工具**（最小暴露：
+  // 「空=全部」会让只挂 MCP 的 Agent 顺带拿到全部沙箱工具）。目录检索请用 SearchTools。
+  repeated string names = 3;
+  // 按 AgentSpec.tools.mcp_servers 过滤 MCP 工具（Stage D2）：空 = 不返回任何 mcp:* 工具。
+  // 语义是「只列这些 server 下的工具」——空集不该等于「全部 MCP」，否则等于默认放开全部外部系统。
+  repeated string mcp_servers = 4;
+}
+
+message ListToolsResponse {
+  repeated ToolInfo tools = 1;
+}
+
+message SearchToolsRequest {
+  string tenant_id = 1;
+  string query = 2;
+  int32 top_k = 3;
+  // 只在这些工具名里搜索（AgentSpec 授权范围）：防止模型借 tool_search 探测未授权工具的存在性。
+  repeated string allowed_names = 4;
+}
+
+message SearchToolsResponse {
+  repeated ToolInfo tools = 1;
+}
+
+message ToolInfo {
+  string name = 1;
+  string description = 2;
+  bytes json_schema = 3;
+  // 工具语义（runtime 据此决定只读并行 / 熔断提示 / 注入边界；判定看语义不看名字）。
+  bool read_only = 4;
+  bool write = 5;
+  bool untrusted = 6;
+  string category = 7; // sandbox | mcp | skill
+}
+
+message ToolResult {
+  bytes content = 1;
+  bool is_error = 2;
+  // 错误四分类（与 runtime 的 ToolOutcome.Kind 同一口径）：""|business|transient|auth|fatal。
+  // business 让模型自愈、transient 可重试、auth fail-closed、fatal 计入熔断。
+  string error_kind = 3;
+  // 大输出落盘引用（沙箱内路径或 MinIO key）：上下文里只有首尾预览 + 这个引用。
+  string artifact_ref = 4;
+  // degraded 表示「结果可用但执行条件已降级」（如 OBO 令牌不可用降级服务账号）。
+  // 禁止静默降级（AGENTS §5.10）：必须随结果透传 + 落审计 + 卡片可见。
+  bool degraded = 5;
+  string degraded_reason = 6;
+}
+
+// 未设计：契约文档只引用未定义字段，W2.2 前补齐。
+message GetSkillRequest {
+  string name = 1;
+  string tenant_id = 2; // 强租户隔离：跨租户一律 NOT_FOUND（不泄露存在性）
+}
+
+message GetSkillResponse {
+  string name = 1;
+  string body = 2; // SKILL.md 正文（≤256KB，超限在服务端截断并置 truncated）
+  repeated string files = 3;
+  string version = 4;
+  bool truncated = 5;
+}
+
+message ListSkillsRequest {
+  string tenant_id = 1;
+  // 按 AgentSpec.skills 白名单过滤；空 = 返回租户全部（供控制台选择器用）。
+  repeated string names = 2;
+}
+
+message ListSkillsResponse {
+  repeated SkillInfo skills = 1;
+}
+
+message SkillInfo {
+  string name = 1;
+  string description = 2;
+  string version = 3;
+}
+
+message UpsertSkillRequest {
+  string tenant_id = 1;
+  string name = 2;        // ^[a-z0-9][a-z0-9_-]{0,63}$
+  string description = 3; // 一句话：什么时候该用这个技能
+  string body = 4;        // SKILL.md 正文
+  string version = 5;
+  string actor_id = 6;    // 审计
+}
+
+message DeleteSkillRequest {
+  string tenant_id = 1;
+  string name = 2;
+  string actor_id = 3;
+}
+
+message DeleteSkillResponse {
+  bool deleted = 1;
+}
+
+// 未设计：契约文档只引用未定义字段，W2.1 前补齐。
+message InvokeHookRequest {
+  string hook = 1;
+  bytes payload = 2;
+  // 生命周期切点：BeforeRun | BeforeModel | PreToolUse | PostToolUse | OnStop
+  string event = 3;
+  string run_id = 4;
+  string tenant_id = 5;
+  string principal_id = 6;
+}
+
+message InvokeHookResponse {
+  bytes payload = 1;
+  // 决策：allow | deny | modify | retry
+  string decision = 2;
+  bytes modified_payload = 3;
+  string reason = 4;
+}

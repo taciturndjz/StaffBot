@@ -1,0 +1,15 @@
+# trigger-svc 独占配置
+env: dev
+http_port: 8085
+grpc_port: 9085
+postgres:
+  dsn: dev://postgres://trg:trg@127.0.0.1:15432/staffbot?sslmode=disable
+peers:
+  runtime_grpc: 127.0.0.1:9083
+internal_secret: dev://staffbot-internal-0123456789
+scheduler_enabled: true
+scheduler:
+  max_catchup: 1      # 单 tick 最多补跑几次错过的触发，其余记 missed_count
+  max_retries: 3      # 失败后最多重试几次（退避 base*2^n，封顶 retry_cap_sec）
+  retry_base_sec: 60
+  retry_cap_sec: 1800

@@ -1,0 +1,325 @@
+// Runtime 契约（契约 §3.1）。SubmitTurn 只做受理：写 run + outbox + XADD，不等待执行。
+syntax = "proto3";
+
+package staffbot.runtime.v1;
+
+import "staffbot/common/v1/common.proto";
+
+option go_package = "staffbot/contracts/gen/go/staffbot/runtime/v1;runtimev1";
+
+service RunService {
+  rpc SubmitTurn(SubmitTurnRequest) returns (SubmitTurnResponse);
+  rpc ResumeRun(ResumeRunRequest) returns (ResumeRunResponse);
+  rpc CancelRun(CancelRunRequest) returns (CancelRunResponse);
+  // 运行中纠偏：把用户补充/纠偏注到「下一轮模型调用前」（不打断进行中的工具批）。
+  rpc SteerRun(SteerRunRequest) returns (SteerRunResponse);
+  rpc GetRun(GetRunRequest) returns (GetRunResponse);
+  // GetRunTrace 返回一次 run 的结构化轨迹视图（按 trace_id 聚合，已脱敏）。
+  // 控制面用它实现 GET /runs/{id}/trace（cp 不直连 rt.run_event）。
+  rpc GetRunTrace(GetRunTraceRequest) returns (GetRunTraceResponse);
+  // 管理端 B 类 HITL 待办查询（control-plane 不跨 schema 直查 rt.pending_approval）。
+  rpc ListPendingApprovals(ListPendingApprovalsRequest) returns (ListPendingApprovalsResponse);
+  // ListConversationRuns 返回「某成员在某 Agent 的某个会话里自己的 run」（按时间升序）。
+  // 控制台会话历史靠它回放：member_id 必填且参与过滤，别人的 run 查不到（越权返回空）。
+  rpc ListConversationRuns(ListConversationRunsRequest) returns (ListConversationRunsResponse);
+  // ListConversations 列出「某成员在某 Agent 下的控制台会话」（studio| 前缀，最近优先）。
+  // 浏览器 localStorage 被清/换浏览器后，靠它把历史找回来。
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
+  rpc StreamEvents(StreamEventsRequest) returns (stream RunEvent); // 控制台调试用
+  // 长期用户记忆：控制台「我的记忆」查看与删除（cp 不跨 schema 读 rt.user_memory）。
+  rpc ListUserMemories(ListUserMemoriesRequest) returns (ListUserMemoriesResponse);
+  rpc DeleteUserMemory(DeleteUserMemoryRequest) returns (DeleteUserMemoryResponse);
+}
+
+message SubmitTurnRequest {
+  string idempotency_key = 1; // 必填，gateway 用 (channel,event_id) 派生
+  staffbot.common.v1.Principal principal = 2;
+  string employee_id = 3;
+  string conversation_key = 4; // tenant|channel|chat|thread 的稳定 hash
+  string text = 5;
+  repeated staffbot.common.v1.FileRef files = 6;
+  string source = 7; // im | trigger | alert | console | eval
+  staffbot.common.v1.TraceContext trace = 8;
+  map<string, string> variables = 9; // 自定义结构化入参（user.<name>）
+  // 本次运行生效的权限模式（使用者覆盖 > 创建者默认），空则由 DSL 决定
+  string permission_mode = 10;
+  // 会话类型：p2p | group。群聊必须走「木桶原则」检索（Caller ∩ Group Scope）。
+  string chat_type = 11;
+  // 本次运行的附件（E1）：object_key 由控制面/网关写入对象存储，runtime 负责同步进沙箱
+  // /workspace/inputs/。空表示无附件。
+  repeated Attachment attachments = 12;
+  // 显式指定工作区（E2 Web 本地挂载复用同一沙箱）；空则按 draft/prod 规则推导。
+  string workspace_id = 13;
+  // 指定版本运行（version_id 或 "draft"；空=按 source 推导）。
+  string version_selector = 15;
+  reserved 14; // 原 obo_token（MCP OBO 透传已移除）
+  // group_team 是 IM 群绑定的归属部门（群聊木桶原则用）。空 = 未绑定，按提问人团队回退。
+  string group_team = 16;
+  // model_route 是「本次运行的模型覆盖」（如 route:workbuddy）。控制台让使用者临时换模型时用；
+  // 空 = 用 DSL 里的 spec.model.route。可用性校验在 control-plane（它才知道路由表与归属人）。
+  string model_route = 17;
+}
+
+// Attachment 是一个已落对象存储的附件（正文不在消息里，只有引用）。
+message Attachment {
+  string object_key = 1; // tenants/<tenant>/uploads/<uuid>/<safe_name>
+  string filename = 2;
+  string content_type = 3;
+  int64 size_bytes = 4;
+}
+
+message SubmitTurnResponse {
+  enum Disposition {
+    ACCEPTED = 0;
+    DUPLICATE = 1;
+    REJECTED_QUOTA = 2;
+    REJECTED_POLICY = 3;
+  }
+
+  string run_id = 1;
+  Disposition disposition = 2;
+  string message = 3; // 面向用户的短文案
+}
+
+message ResumeRunRequest {
+  string idempotency_key = 1;
+  string run_id = 2;
+  string task_id = 3; // 审批任务
+  string decision = 4; // approve | deny | submit
+  string decided_by = 5; // member_id
+  map<string, string> form_values = 6;
+  staffbot.common.v1.TraceContext trace = 7;
+  string tenant_id = 8; // 跨租户恢复必须 404（不泄露存在性）
+  // force=true 表示调用方（control-plane）已校验过 approval.decide；
+  // false 时 runtime 只允许「该 run 的发起人」自己审批（网站使用态内联批准）。
+  bool force = 9;
+  // trace_parent：恢复段使用的 W3C traceparent（空则沿用 run.trace_id 新建 span）。
+  string trace_parent = 10;
+}
+
+message ResumeRunResponse {
+  enum Result {
+    RESUMED = 0;
+    DUPLICATE = 1;
+    CONFLICT = 2;
+    EXPIRED = 3;
+    NOT_ALLOWED = 4;
+    // INVALID_FORM：表单提交内容不合法（缺必填/选项越界）。**pending 未消耗**，
+    // 用户补填后可重提 —— 控制面据此返回 409 而不是当成功处理。
+    INVALID_FORM = 5;
+  }
+
+  Result result = 1;
+  string toast = 2; // 直接回显到 IM 的短提示
+}
+
+// RunEvent 是 run 事件流的唯一形状；data 为该 type 对应的 JSON。
+message RunEvent {
+  string event_id = 1;
+  string run_id = 2;
+  int64 seq = 3; // run 内严格递增
+  string type = 4; // 统一 run.*：run.started / run.node.started / run.node.delta / run.tool.called / run.approval.required / run.paused / run.resumed / run.succeeded / run.failed / run.cancelled
+  bytes data = 5;
+  string trace_id = 6;
+  int64 occurred_at_ms = 7;
+}
+
+// 未设计：契约文档只引用未定义字段，W1.2 前补齐。
+message CancelRunRequest {
+  string run_id = 1;
+  string reason = 2;
+  staffbot.common.v1.TraceContext trace = 3;
+}
+
+message CancelRunResponse {
+  bool cancelled = 1;
+}
+
+// SteerRunRequest 把一句补充/纠偏入队到指定 run。
+message SteerRunRequest {
+  string tenant_id = 1;
+  string run_id = 2;
+  string text = 3;     // ≤ 4000 字符
+  string actor_id = 4;       // 发起纠偏的成员
+  staffbot.common.v1.TraceContext trace = 5;
+  // actor_is_admin：控制面已判定该成员可对他人 run 纠偏（与 Resume 的 Force 同语义）。
+  bool actor_is_admin = 6;
+}
+
+// status 取值：QUEUED | NOT_RUNNING | QUEUE_FULL | NOT_FOUND。
+message SteerRunResponse {
+  bool accepted = 1;
+  string status = 2;
+  int32 queue_depth = 3;
+  string message = 4;
+}
+
+message GetRunRequest {
+  string run_id = 1;
+  string tenant_id = 2; // 非空时校验归属，跨租户返回 not found
+}
+
+message GetRunResponse {
+  string run_id = 1;
+  string status = 2;
+  bytes state_json = 3;
+  bytes outputs_json = 4; // run.succeeded 的 outputs
+  string error_code = 5;
+  string error_detail = 6;
+  int64 seq = 7; // 已落库的最大事件 seq
+  repeated RunEvent events = 8; // 控制台回放（按 seq 升序，上限由请求 from_seq 控制）
+  int64 version = 9;
+  // trace_id 是本 run 全链路统一的 32 位 hex（W3C traceparent 的 trace-id 段）。
+  string trace_id = 10;
+  // linked_span_ctx 是「暂停时刻的 traceparent」：恢复段的新 span 以它为 parent，
+  // 时间轴表达为「两段执行 + link」，而不是一条 24 小时的假 span。
+  string linked_span_ctx = 11;
+  // employee_id 是这次运行所属的 Agent（Badcase 回收/门禁要做归属校验，cp 不读 rt schema）。
+  string employee_id = 12;
+  // question 是这次运行的原始提问（Badcase 回收要用它建评测用例；
+  // 事件流里没有这个问题文本，只有 run.inputs 有，所以必须显式暴露）。
+  string question = 13;
+  // workspace_id 是这次运行的显式工作区（H3）：prod: 前缀的归属判定要靠它，
+  // 不能用「会话键里是否含 memberID」这种字符串巧合。
+  string workspace_id = 14;
+  // permission_mode 是本次运行**实际生效**的权限模式（plan/default/accept_edits/bypass）。
+  // Workflow 的 read_only 强制覆写要靠它验证（控制台也该展示"这次到底是什么权限"）。
+  string permission_mode = 15;
+}
+
+message ListConversationsRequest {
+  string tenant_id = 1;
+  string employee_id = 2;
+  string member_id = 3; // 必填
+  int32 limit = 4;      // 默认 20，上限 100
+}
+
+message ConversationBrief {
+  string conversation_key = 1;
+  string title = 2;   // 首条提问
+  int32 runs = 3;
+  int64 last_at_ms = 4;
+}
+
+message ListConversationsResponse {
+  repeated ConversationBrief conversations = 1;
+}
+
+message ListConversationRunsRequest {
+  string tenant_id = 1;
+  string employee_id = 2;
+  string conversation_key = 3; // studio|<employeeId>|<sid>
+  string member_id = 4;        // 必填：空 = 直接拒绝（禁止无主体枚举）
+  int32 limit = 5;             // 默认 50，上限 200
+}
+
+message ConversationRun {
+  string run_id = 1;
+  string status = 2;
+  string question = 3;   // run.inputs.text
+  string answer = 4;     // run.outputs.answer（succeeded 才有）
+  int64 created_at_ms = 5;
+  string error_code = 6;
+}
+
+message ListConversationRunsResponse {
+  repeated ConversationRun runs = 1;
+}
+
+message GetRunTraceRequest {
+  string tenant_id = 1;
+  string run_id = 2;
+}
+
+message TraceStep {
+  int64 seq = 1;
+  string type = 2;    // run.tool.result / run.agent.compacted / run.agent.steered ...
+  string label = 3;   // 人读标签（工具名 / 阶段名）
+  int64 started_at_ms = 4;
+  int64 duration_ms = 5;
+  int64 tokens = 6;
+  string tool = 7;
+  string args_hash = 8;
+  string decision = 9;
+  bool degraded = 10;
+  bool truncated = 11;
+  string detail = 12; // 已脱敏的一行摘要
+}
+
+message GetRunTraceResponse {
+  string run_id = 1;
+  string trace_id = 2;
+  string linked_span_ctx = 3;
+  string status = 4;
+  int64 total_duration_ms = 5;
+  int64 total_tokens = 6;
+  repeated TraceStep steps = 7;
+  bool truncated = 8; // 步骤超过上限被截断（如实披露）
+}
+
+message PendingApproval {
+  string id = 1;
+  string run_id = 2;
+  string employee_id = 3;
+  string node_id = 4;
+  string task_id = 5;
+  string title = 6;
+  string body = 7;
+  int64 deadline_ms = 8;
+  string status = 9; // pending|approved|denied|expired
+  string chat_id = 10;
+  string thread_id = 11;
+  string channel_id = 12;
+  int64 created_at_ms = 13;
+  // 统一 HITL：approval | ask_user | form_input；payload_json 是卡片所需的原始结构。
+  string interaction_kind = 14;
+  bytes payload_json = 15;
+}
+
+message ListPendingApprovalsRequest {
+  string tenant_id = 1;
+  string employee_id = 2; // 可空
+  string status = 3;      // 默认 pending
+}
+
+message ListPendingApprovalsResponse {
+  repeated PendingApproval approvals = 1;
+}
+
+// 未设计：契约文档只引用未定义字段，W1.2 前补齐。
+message StreamEventsRequest {
+  string run_id = 1;
+  int64 from_seq = 2;
+  string tenant_id = 3;
+}
+
+message UserMemory {
+  string id = 1;
+  string agent_id = 2;
+  string category = 3;
+  string content = 4;
+  string source_run_id = 5;
+  string updated_at = 6;
+}
+
+message ListUserMemoriesRequest {
+  string tenant_id = 1;
+  string user_id = 2; // 必填：只看自己的记忆
+  string agent_id = 3; // 可空：空=跨 Agent 全量
+}
+
+message ListUserMemoriesResponse {
+  repeated UserMemory memories = 1;
+}
+
+message DeleteUserMemoryRequest {
+  string tenant_id = 1;
+  string user_id = 2;
+  string id = 3;      // 非空=删一条
+  string agent_id = 4; // 与空 id 组合=清空该 Agent 下的记忆
+}
+
+message DeleteUserMemoryResponse {
+  bool deleted = 1;
+  int64 cleared = 2;
+}

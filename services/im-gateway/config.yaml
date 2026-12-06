@@ -1,0 +1,23 @@
+# im-gateway 独占配置（只含本服务读取的字段；未知字段启动即失败）
+env: dev
+http_port: 8081
+grpc_port: 9081
+tenant: 01930000-0000-7000-8000-000000000001
+postgres:
+  dsn: dev://postgres://im:im@127.0.0.1:15432/staffbot?sslmode=disable
+redis:
+  addr: ""            # 空 = 本地内存 2 QPS 令牌桶；compose/集群用 SB_REDIS_ADDR=redis:6379
+crypto:
+  key: dev://staffbot-dev-envelope-key-0123456789
+auth:
+  jwt_secret: dev://staffbot-dev-jwt-secret-0123456789
+  token_ttl_seconds: 3600
+mq:
+  group: im-gateway-deliver
+  topic: sb-run-events
+  retry: 3
+peers:
+  control_plane_grpc: 127.0.0.1:9082
+  runtime_grpc: 127.0.0.1:9083
+  im_gateway_base_url: http://127.0.0.1:8081
+internal_secret: dev://staffbot-internal-0123456789

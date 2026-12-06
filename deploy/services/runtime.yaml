@@ -1,0 +1,28 @@
+# runtime 独立编排片段（由 deploy/compose.yaml include）
+services:
+  runtime:
+    build:
+      context: ../..
+      dockerfile: services/runtime/Dockerfile
+    image: staffbot/runtime:${SB_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/svc", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    environment:
+      SB_PORT: "8083"
+      SB_GRPC_PORT: "9083"
+      SB_CONFIG: /config.yaml
+      SB_POSTGRES_DSN: "postgres://rt:rt@postgres:5432/staffbot?sslmode=disable"
+      SB_CP_GRPC: "control-plane:9082"
+      SB_CAP_GRPC: "capability-hub:9084"
+      SB_REDIS_ADDR: "redis:6379"
+      SB_MQ_GROUP: runtime-producer
+      SB_INTERNAL_SECRET: staffbot-internal-0123456789
+    ports: ["127.0.0.1:8083:8083"]

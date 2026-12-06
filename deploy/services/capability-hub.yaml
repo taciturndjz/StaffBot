@@ -1,0 +1,47 @@
+# capability-hub 独立编排片段（由 deploy/compose.yaml include）
+#
+# 它需要挂载 docker.sock 才能创建兄弟容器（会话沙箱）。
+# ponytail: 这等价于宿主机 root 权限——生产应换专用节点或 docker-socket-proxy，
+# 本地 compose 只在回环端口暴露（已在设计篇 §6 记录）。
+services:
+  capability-hub:
+    build:
+      context: ../..
+      dockerfile: services/capability-hub/Dockerfile
+    image: staffbot/capability-hub:${SB_TAG:-dev}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/svc", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    environment:
+      SB_PORT: "8084"
+      SB_GRPC_PORT: "9084"
+      SB_CONFIG: /config.yaml
+      SB_POSTGRES_DSN: "postgres://cap:cap@postgres:5432/staffbot?sslmode=disable"
+      SB_DOCKER_HOST: "unix:///var/run/docker.sock"
+      SB_SANDBOX_IMAGE: staffbot/sandbox:dev
+      SB_SANDBOX_ENABLED: "true"
+      SB_SANDBOX_IDLE: 15m
+      SB_SANDBOX_RETENTION: 24h
+      # 对象存储：直接读本服务 env（不再向 control-plane 拉取）。
+      SB_INTERNAL_SECRET: ${SB_INTERNAL_SECRET:-staffbot-internal-0123456789}
+      SB_OBJSTORE_BACKEND: ${SB_OBJSTORE_BACKEND:-local}
+      SB_OBJSTORE_DIR: /var/lib/staffbot/objects
+      SB_OBJSTORE_S3_ENDPOINT: ${SB_OBJSTORE_S3_ENDPOINT:-}
+      SB_OBJSTORE_S3_BUCKET: ${SB_OBJSTORE_S3_BUCKET:-}
+      SB_OBJSTORE_S3_REGION: ${SB_OBJSTORE_S3_REGION:-us-east-1}
+      SB_OBJSTORE_S3_ACCESS_KEY: ${SB_OBJSTORE_S3_ACCESS_KEY:-}
+      SB_OBJSTORE_S3_SECRET_KEY: ${SB_OBJSTORE_S3_SECRET_KEY:-}
+      SB_OBJSTORE_S3_PATH_STYLE: ${SB_OBJSTORE_S3_PATH_STYLE:-true}
+      SB_CRYPTO_KEY: staffbot-dev-crypto-key-0123456789
+      # SSRF 白名单：默认空 = 严禁私网/回环。E2E 只放行本机 MCP 桩（make e2e 注入 127.0.0.1）。
+      SB_MCP_ALLOWLIST: ${SB_MCP_ALLOWLIST:-host.docker.internal}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - objdata:/var/lib/staffbot/objects
+    ports: ["127.0.0.1:8084:8084"]
