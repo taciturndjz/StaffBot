@@ -25,6 +25,7 @@ vi.mock("../session", () => ({
   roleLabel: (r: string) => r,
 }));
 
+import { ToastHost } from "../ui/kit";
 import { MyMemoriesPage } from "./MyMemoriesPage";
 
 const mems = [
@@ -36,6 +37,7 @@ function renderPage() {
   return render(
     <QueryClientProvider client={qc}>
       <MyMemoriesPage />
+      <ToastHost />
     </QueryClientProvider>,
   );
 }

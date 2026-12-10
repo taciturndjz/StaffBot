@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { qk, unwrap } from "../api/queries";
 import type { components } from "../api/schema";
 import { Ledger, Search } from "../ui/icons";
-import { Empty, ErrBar, Seg, Spinner } from "../ui/kit";
+import { Empty, ErrBar, Seg, Skeleton } from "../ui/kit";
 
 type Audit = components["schemas"]["AuditEntry"];
 type DirectoryMember = components["schemas"]["DirectoryMember"];
@@ -112,7 +112,7 @@ export function AdminAuditPage() {
       <ErrBar text={error?.message ?? ""} onClose={() => void audit.refetch()} />
 
       {audit.isLoading && !data ? (
-        <div className="list"><div className="empty"><Spinner /></div></div>
+        <Skeleton rows={6} />
       ) : (
         <div className="list" style={{ overflowX: "auto" }}>
           {rows.length === 0 ? (

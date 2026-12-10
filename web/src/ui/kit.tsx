@@ -1,6 +1,75 @@
-import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { Check, ChevronDown, Copy, Plus, Search, X } from "./icons";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
+import { Alert, Check, ChevronDown, Copy, Plus, Search, X } from "./icons";
+
+/* ---------- 加载占位 ---------- */
+
+/**
+ * 骨架占位：首次加载用，替代「空态里放 Spinner」。
+ * row = 列表行（图标 + 两行文字 + 右侧胶囊），card = 卡片网格。
+ * bare = 只出骨架行、不带 .list 外壳（页面自己已经有一个 .list 容器时用）。
+ */
+export function Skeleton({ rows = 4, kind = "row", bare = false }: { rows?: number; kind?: "row" | "card"; bare?: boolean }) {
+  const items = Array.from({ length: rows }, (_, i) => i);
+  if (kind === "card") {
+    return (
+      <div className="agent-grid" aria-hidden="true">
+        {items.map((i) => <div className="sk" key={i} style={{ height: 152, borderRadius: "var(--r-xl)" }} />)}
+      </div>
+    );
+  }
+  const lines = items.map((i) => (
+    <div className="row" key={i}>
+      <span className="sk sk-circle" style={{ width: 26, height: 26 }} />
+      <div className="who sk-stack">
+        <span className="sk sk-line" style={{ width: `${46 + ((i * 13) % 28)}%` }} />
+        <span className="sk sk-line" style={{ width: `${24 + ((i * 7) % 18)}%`, height: 8 }} />
+      </div>
+      <span className="sk" style={{ width: 68, height: 22, borderRadius: "var(--r-xs)" }} />
+    </div>
+  ));
+  return bare ? <>{lines}</> : <div className="list" aria-hidden="true">{lines}</div>;
+}
+
+/* ---------- toast ---------- */
+
+type ToastItem = { id: number; text: string; tone: "ok" | "err" };
+let toastSeq = 0;
+let pushToast: ((t: ToastItem) => void) | null = null;
+
+/**
+ * 动作结果反馈：右下角浮层，3.6s 自动消失，与页面滚动位置无关。
+ * 调用方不需要挂载任何组件——宿主 <ToastHost/> 在 App 根部挂一次即可。
+ */
+export function toast(text: string, tone: "ok" | "err" = "ok") {
+  pushToast?.({ id: ++toastSeq, text, tone });
+}
+
+export function ToastHost() {
+  const [items, setItems] = useState<ToastItem[]>([]);
+
+  useEffect(() => {
+    pushToast = (t) => {
+      setItems((prev) => [...prev.slice(-3), t]);
+      window.setTimeout(() => setItems((prev) => prev.filter((x) => x.id !== t.id)), 3600);
+    };
+    return () => { pushToast = null; };
+  }, []);
+
+  if (items.length === 0) return null;
+  return (
+    <div className="toast-host" role="status" aria-live="polite">
+      {items.map((t) => (
+        <div className={"toast " + t.tone} key={t.id}>
+          <span className="toast-ic">{t.tone === "ok" ? <Check size={14} /> : <Alert size={14} />}</span>
+          <span>{t.text}</span>
+          <button type="button" className="toast-x" aria-label="关闭"
+            onClick={() => setItems((prev) => prev.filter((x) => x.id !== t.id))}><X size={12} /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /* ---------- controls ---------- */
 
@@ -64,16 +133,16 @@ export function Modal({ title, children, footer, onClose, width }: {
   onClose: () => void;
   width?: number;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  useOverlay(box, close);
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={title}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="dialog" style={width ? { width: `min(${width}px, 100%)` } : undefined}>
+      <div className="dialog" ref={box} tabIndex={-1} style={width ? { width: `min(${width}px, 100%)` } : undefined}>
         <div className="dlg-head">
           <span>{title}</span>
           <button type="button" className="more" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="关闭"><X size={13} /></button>
@@ -83,6 +152,41 @@ export function Modal({ title, children, footer, onClose, width }: {
       </div>
     </div>
   );
+}
+
+/**
+ * 浮层通用行为：Esc 关闭、锁页面滚动、打开时把焦点移进来、关闭后还原焦点、Tab 不逃出浮层。
+ * onClose 走 ref，避免调用方每次渲染换新函数导致监听反复重绑。
+ */
+function useOverlay(box: RefObject<HTMLDivElement | null>, close: RefObject<() => void>) {
+  useEffect(() => {
+    const el = box.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { close.current(); return; }
+      if (e.key !== "Tab" || !el) return;
+      const f = Array.from(el.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ));
+      if (f.length === 0) return;
+      const first = f[0];
+      const last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const prevFocus = document.activeElement as HTMLElement | null;
+    // 浮层内已有 autoFocus 的控件时不要抢焦点。
+    if (el && !el.contains(document.activeElement)) el.focus();
+
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+      prevFocus?.focus?.();
+    };
+  }, [box, close]);
 }
 
 export function ConfirmModal({ title, body, warning, confirmText = "确认", danger, busy, onCancel, onConfirm }: {
@@ -130,18 +234,18 @@ export function SlideDrawer({ title, subtitle, width = 560, onClose, footer, chi
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  useOverlay(box, close);
 
   return (
     <div className="sheet-mask" role="dialog" aria-modal="true"
       // 抽屉必须有个可读名字：屏幕阅读器与自动化都以 aria-label 定位（否则只能靠位置猜）。
       aria-label={typeof title === "string" ? title : "详情面板"}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <aside className="sheet" style={{ width: `min(${width}px, 100vw)` }}>
+      <aside className="sheet" ref={box} tabIndex={-1} style={{ width: `min(${width}px, 100vw)` }}>
         <div className="sheet-head">
           <div style={{ minWidth: 0, flex: 1 }}>
             <div className="sheet-title">{title}</div>

@@ -4,7 +4,7 @@ import { api, errText } from "../api/client";
 import { qk, unwrap, useInvalidate } from "../api/queries";
 import type { components } from "../api/schema";
 import { Bolt, Check, Plus, Trash } from "../ui/icons";
-import { ConfirmModal, ErrBar, Modal, Req, Spinner, Switch, fmtTime } from "../ui/kit";
+import { ConfirmModal, ErrBar, Modal, Req, Skeleton, Spinner, Switch, fmtTime, toast } from "../ui/kit";
 
 type MCPServer = components["schemas"]["MCPServer"];
 type MCPTestResult = components["schemas"]["MCPTestResult"];
@@ -39,7 +39,6 @@ export function AdminMCPPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
   const [testFor, setTestFor] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<MCPTestResult | null>(null);
   const [delFor, setDelFor] = useState<string | null>(null);
@@ -67,7 +66,7 @@ export function AdminMCPPage() {
       return;
     }
     setDraft(null);
-    setMsg("已保存（凭据只写不读，页面不会再显示它）");
+    toast("已保存（凭据只写不读，页面不会再显示它）");
     invalidate();
   };
 
@@ -93,7 +92,7 @@ export function AdminMCPPage() {
       setErr(errText(res.error));
       return;
     }
-    setMsg("已删除");
+    toast("已删除");
     invalidate();
   };
 
@@ -115,11 +114,10 @@ export function AdminMCPPage() {
       </div>
 
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
 
       <div className="list">
         {listQuery.isLoading ? (
-          <div className="empty"><Spinner /></div>
+          <Skeleton rows={3} bare />
         ) : servers.length === 0 ? (
           <div className="empty">
             <b>还没有接入任何 MCP Server</b>

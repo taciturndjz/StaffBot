@@ -5,7 +5,7 @@ import { qk, unwrap, useInvalidate } from "../api/queries";
 import type { components } from "../api/schema";
 import { Globe, Search } from "../ui/icons";
 import { Avatar } from "../ui/avatar";
-import { Combobox, ConfirmModal, Empty, ErrBar, Modal, Seg, Spinner, Status, fmtTime } from "../ui/kit";
+import { Combobox, ConfirmModal, Empty, ErrBar, Modal, Seg, Skeleton, Spinner, Status, fmtTime, toast } from "../ui/kit";
 
 type Employee = components["schemas"]["Employee"];
 type DirectoryMember = components["schemas"]["DirectoryMember"];
@@ -24,7 +24,6 @@ export function AdminAgentsPage({ canAll, onOpen }: { canAll: boolean; onOpen: (
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
   const [offline, setOffline] = useState<Employee | null>(null);
   const [reason, setReason] = useState("");
   const [recall, setRecall] = useState<Employee | null>(null);
@@ -44,6 +43,7 @@ export function AdminAgentsPage({ canAll, onOpen }: { canAll: boolean; onOpen: (
       return `${e.display_name ?? ""} ${e.name ?? ""} ${e.owner_name ?? ""} ${e.owner_email ?? ""} ${e.team_name ?? ""}`.toLowerCase().includes(needle);
     });
   }, [agents.data, q]);
+  const loading = agents.isLoading && !agents.data;
 
   const offlineAgent = async () => {
     if (!offline) return;
@@ -60,7 +60,7 @@ export function AdminAgentsPage({ canAll, onOpen }: { canAll: boolean; onOpen: (
     }
     setOffline(null);
     setReason("");
-    setMsg("已紧急下线");
+    toast("已紧急下线");
     invalidate();
   };
 
@@ -73,7 +73,7 @@ export function AdminAgentsPage({ canAll, onOpen }: { canAll: boolean; onOpen: (
       setErr(errText(res.error));
       return;
     }
-    setMsg(`已将「${e.display_name}」恢复为草稿`);
+    toast(`已将「${e.display_name}」恢复为草稿`);
     invalidate();
   };
 
@@ -91,7 +91,7 @@ export function AdminAgentsPage({ canAll, onOpen }: { canAll: boolean; onOpen: (
       setErr(errText(res.error));
       return;
     }
-    setMsg("已收回为仅创建者可见");
+    toast("已收回为仅创建者可见");
     invalidate();
   };
 
@@ -109,11 +109,9 @@ export function AdminAgentsPage({ canAll, onOpen }: { canAll: boolean; onOpen: (
       setErr(errText(res.error));
       return;
     }
-    setMsg(`已交接给 ${target.display_name}`);
+    toast(`已交接给 ${target.display_name}`);
     invalidate();
   };
-
-  if (agents.isLoading && !agents.data) return <div className="list"><div className="empty"><Spinner /></div></div>;
 
   return (
     <>
@@ -139,18 +137,19 @@ export function AdminAgentsPage({ canAll, onOpen }: { canAll: boolean; onOpen: (
       </div>
 
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
       <ErrBar text={agents.error?.message ?? ""} onClose={() => void agents.refetch()} />
 
       <div className="ledger-strip">
-        <div className="ledger"><div className="k">全部 Agent</div><div className="v">{rows.length}</div></div>
-        <div className="ledger"><div className="k">已上线</div><div className="v">{rows.filter((e) => e.status === "published").length}</div></div>
-        <div className="ledger"><div className="k">待审批</div><div className="v">{rows.filter((e) => e.status === "pending_approval").length}</div></div>
-        <div className="ledger"><div className="k">草稿 / 已停用</div><div className="v">{rows.filter((e) => e.status === "draft" || e.status === "disabled").length}</div></div>
+        <div className="ledger"><div className="k">全部 Agent</div><div className="v">{loading ? "—" : rows.length}</div></div>
+        <div className="ledger"><div className="k">已上线</div><div className="v">{loading ? "—" : rows.filter((e) => e.status === "published").length}</div></div>
+        <div className="ledger"><div className="k">待审批</div><div className="v">{loading ? "—" : rows.filter((e) => e.status === "pending_approval").length}</div></div>
+        <div className="ledger"><div className="k">草稿 / 已停用</div><div className="v">{loading ? "—" : rows.filter((e) => e.status === "draft" || e.status === "disabled").length}</div></div>
       </div>
 
       <div className="list">
-        {rows.length === 0 ? (
+        {loading ? (
+          <Skeleton rows={5} bare />
+        ) : rows.length === 0 ? (
           <Empty icon={<Globe size={28} />} title="没有可见的 Agent" hint="切换作用域或换个关键词再试" />
         ) : (
           rows.map((e) => (

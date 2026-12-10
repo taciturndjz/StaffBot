@@ -11,7 +11,7 @@ import { RemindApprovalModal } from "../components/RemindApprovalModal";
 import { HitlFormCard } from "../components/HitlFormCard";
 import { parseFormSchema, type FormSchema } from "../lib/hitlForm";
 import { Avatar } from "../ui/avatar";
-import { ConfirmModal, Empty, ErrBar, Seg, SlideDrawer, Spinner, Status, fmtTime } from "../ui/kit";
+import { ConfirmModal, Empty, ErrBar, Seg, Skeleton, SlideDrawer, Spinner, Status, fmtTime, toast } from "../ui/kit";
 
 type Approval = components["schemas"]["ApprovalRequest"];
 type Pending = components["schemas"]["PendingApproval"];
@@ -111,7 +111,6 @@ function MineList() {
   const [remind, setRemind] = useState<Approval | null>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
 
   const approvals = useQuery({
     queryKey: qk.myApprovals,
@@ -131,7 +130,7 @@ function MineList() {
       setErr(errText(res.error));
       return;
     }
-    setMsg("已撤回申请");
+    toast("已撤回申请");
     setActive(null);
     invalidate();
   };
@@ -140,12 +139,11 @@ function MineList() {
   const counts = useMemo(() => countByStatus(all), [approvals.data]);
   const rows = filterByStatus(all, status);
 
-  if (approvals.isLoading && !approvals.data) return <div className="list"><div className="empty"><Spinner /></div></div>;
+  if (approvals.isLoading && !approvals.data) return <Skeleton rows={5} />;
 
   return (
     <>
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
       <ErrBar text={approvals.error?.message ?? ""} onClose={() => void approvals.refetch()} />
 
       <div className="bar" style={{ marginBottom: 10 }}>
@@ -252,7 +250,6 @@ function ReviewList() {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
   const [rejectFor, setRejectFor] = useState<Approval | null>(null);
 
   const approvals = useQuery({
@@ -269,7 +266,6 @@ function ReviewList() {
     }
     setBusy(a.id ?? "");
     setErr("");
-    setMsg("");
     const res = await api.POST("/admin/approvals/{id}/decide", {
       params: { path: { id: a.id ?? "" } },
       body: { decision, comment: comment.trim() || undefined, version: a.version ?? 0 },
@@ -279,18 +275,17 @@ function ReviewList() {
       setErr(errText(res.error));
       return;
     }
-    setMsg(decision === "approve" ? (APPROVE_TEXT[a.kind ?? ""] ?? "已批准") : "已驳回");
+    toast(decision === "approve" ? (APPROVE_TEXT[a.kind ?? ""] ?? "已批准") : "已驳回");
     setActive(null);
     setComment("");
     invalidate();
   };
 
-  if (approvals.isLoading && !approvals.data) return <div className="list"><div className="empty"><Spinner /></div></div>;
+  if (approvals.isLoading && !approvals.data) return <Skeleton rows={5} />;
 
   return (
     <>
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
       <ErrBar text={approvals.error?.message ?? ""} onClose={() => void approvals.refetch()} />
 
       {(approvals.data ?? []).length === 0 ? (
@@ -435,7 +430,7 @@ function HandledList() {
   const agents = useQuery({ queryKey: qk.agents("all"), queryFn: async () => unwrap(await api.GET("/agents", { params: { query: { view: "all" } } })) });
   const agentName = (id?: string) => (agents.data ?? []).find((e: Employee) => e.id === id)?.display_name ?? id?.slice(0, 8) ?? "—";
 
-  if (approvals.isLoading && !approvals.data) return <div className="list"><div className="empty"><Spinner /></div></div>;
+  if (approvals.isLoading && !approvals.data) return <Skeleton rows={5} />;
 
   return (
     <>
@@ -493,7 +488,6 @@ function RuntimeList() {
   const [active, setActive] = useState<Pending | null>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
   const pending = useQuery({ queryKey: qk.pendingRuns, queryFn: async () => unwrap(await api.GET("/runs/pending-approvals")) });
 
   /** form_input 提交：校验在 HitlFormCard 内完成；失败保留卡片（服务端不消耗 pending）。 */
@@ -509,7 +503,7 @@ function RuntimeList() {
       setErr(errText(res.error));
       return;
     }
-    setMsg("已提交表单，Agent 将继续执行");
+    toast("已提交表单，Agent 将继续执行");
     setActive(null);
     invalidate();
   };
@@ -526,17 +520,16 @@ function RuntimeList() {
       setErr(errText(res.error));
       return;
     }
-    setMsg(decision === "approve" ? "已批准，Agent 将继续执行" : "已拒绝，本次执行终止");
+    toast(decision === "approve" ? "已批准，Agent 将继续执行" : "已拒绝，本次执行终止");
     setActive(null);
     invalidate();
   };
 
-  if (pending.isLoading && !pending.data) return <div className="list"><div className="empty"><Spinner /></div></div>;
+  if (pending.isLoading && !pending.data) return <Skeleton rows={5} />;
 
   return (
     <>
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
       {(pending.data ?? []).length === 0 ? (
         <div className="list"><Empty icon={<Approve size={28} />} title="没有等待确认的运行" hint="Agent 执行敏感写操作并开启人工审批时会出现在这里" /></div>
       ) : (

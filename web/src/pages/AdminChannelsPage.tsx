@@ -4,7 +4,7 @@ import { api, errText } from "../api/client";
 import { qk, unwrap, useInvalidate } from "../api/queries";
 import type { components } from "../api/schema";
 import { Bolt, Copy, Plug, Plus, Search, Trash, Users } from "../ui/icons";
-import { ConfirmModal, CopyText, Empty, ErrBar, Modal, PROVIDER_LABEL, Req, Seg, Spinner, Status } from "../ui/kit";
+import { ConfirmModal, CopyText, Empty, ErrBar, Modal, PROVIDER_LABEL, Req, Seg, Skeleton, Spinner, Status, toast } from "../ui/kit";
 
 type Channel = components["schemas"]["Channel"];
 type Provider = "feishu" | "dingtalk" | "webhook";
@@ -40,7 +40,6 @@ export function AdminChannelsPage() {
   const [replyURL, setReplyURL] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
   const [q, setQ] = useState("");
   const [del, setDel] = useState<Channel | null>(null);
   const [confirmToggle, setConfirmToggle] = useState<Channel | null>(null);
@@ -69,14 +68,13 @@ export function AdminChannelsPage() {
     }
     setAdding(false);
     setTenantID(""); setSecret(""); setReplyURL("");
-    setMsg("渠道已添加");
+    toast("渠道已添加");
     invalidate();
   };
 
   const toggle = async (c: Channel) => {
     setBusy(c.channel_id ?? "");
     setErr("");
-    setMsg("");
     const res = await api.PUT("/channels/{id}", {
       params: { path: { id: c.channel_id ?? "" } },
       body: { status: c.status === "active" ? "disabled" : "active" },
@@ -86,14 +84,13 @@ export function AdminChannelsPage() {
       setErr(errText(res.error));
       return;
     }
-    setMsg(c.status === "active" ? "渠道已停用" : "渠道已启用");
+    toast(c.status === "active" ? "渠道已停用" : "渠道已启用");
     invalidate();
   };
 
   const remove = async (c: Channel) => {
     setBusy(c.channel_id ?? "");
     setErr("");
-    setMsg("");
     const res = await api.DELETE("/channels/{id}", { params: { path: { id: c.channel_id ?? "" } } });
     setBusy("");
     if (res.error) {
@@ -101,7 +98,7 @@ export function AdminChannelsPage() {
       return;
     }
     setDel(null);
-    setMsg("渠道已删除");
+    toast("渠道已删除");
     invalidate();
   };
 
@@ -111,8 +108,6 @@ export function AdminChannelsPage() {
     const hay = `${PROVIDER_LABEL[c.provider ?? ""] ?? ""} ${c.provider_tenant_id ?? ""} ${c.webhook_url ?? ""}`.toLowerCase();
     return hay.includes(needle);
   });
-
-  if (channels.isLoading && !data) return <div className="list"><div className="empty"><Spinner /></div></div>;
 
   return (
     <>
@@ -135,11 +130,14 @@ export function AdminChannelsPage() {
       </div>
 
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
       <ErrBar text={error?.message ?? ""} onClose={() => void channels.refetch()} />
 
       <div className="connector-grid">
-        {filtered.length === 0 ? (
+        {channels.isLoading && !data ? (
+          <div style={{ gridColumn: "1 / -1" }}>
+            <Skeleton kind="card" rows={3} />
+          </div>
+        ) : filtered.length === 0 ? (
           <div style={{ gridColumn: "1 / -1" }}>
             <Empty icon={<Plug size={28} />} title="还没有接入渠道" hint="添加飞书、钉钉或通用 Webhook 渠道后即可绑定到 Agent"
               action={<button type="button" className="btn primary" onClick={() => setAdding(true)}><Plus size={14} />添加渠道</button>} />

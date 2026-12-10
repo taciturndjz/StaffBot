@@ -8,7 +8,7 @@ import { Playground } from "../components/Playground";
 import { normalizeSpec, specFromDsl } from "../lib/spec";
 import { useSession } from "../session";
 import { Avatar } from "../ui/avatar";
-import { ErrBar, PROVIDER_LABEL, Seg, Spinner, Status, Switch } from "../ui/kit";
+import { ErrBar, PROVIDER_LABEL, Seg, Skeleton, Spinner, Status, Switch } from "../ui/kit";
 import { ChevronRight, Plug } from "../ui/icons";
 
 type Employee = components["schemas"]["Employee"];
@@ -50,7 +50,7 @@ export function AgentDetailPage({ id, from, onBack, onOpenList, onChannels }: {
 
   const agent: Employee | null = data ?? null;
 
-  if (isLoading && !agent) return <div className="list"><div className="empty"><Spinner /></div></div>;
+  if (isLoading && !agent) return <Skeleton rows={4} />;
   if (!agent) {
     return (
       <>

@@ -7,7 +7,7 @@ import { normalizeSpec, specFromDsl, type AgentSpec } from "../lib/spec";
 import { useSession } from "../session";
 import { AVATAR_PRESETS, Avatar } from "../ui/avatar";
 import { Approve, Check, ChevronRight, Plus, Trash } from "../ui/icons";
-import { ConfirmModal, ErrBar, Modal, Spinner, Status, Switch, fmtTime } from "../ui/kit";
+import { ConfirmModal, ErrBar, Modal, Spinner, Status, Switch, fmtTime, toast } from "../ui/kit";
 import { ApprovalPromptModal, type ApprovalKind } from "./ApprovalPromptModal";
 import { AgentSpecPanel } from "./AgentSpecPanel";
 import { ChannelTiles } from "./ChannelTiles";
@@ -89,7 +89,6 @@ export function AgentStudio({
   const [aclQuery, setAclQuery] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
   const [preflightOpen, setPreflightOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [approval, setApproval] = useState<{ kind: ApprovalKind; channelIDs?: string[]; permissionKey?: string; visibilityScope?: string } | null>(null);
@@ -125,7 +124,6 @@ export function AgentStudio({
     }
     setBusy("save");
     setErr("");
-    setMsg("");
     if (!agentId) {
       const { data, error } = await api.POST("/agents", {
         body: { spec: spec, name: spec.identity.name, description: "" },
@@ -138,7 +136,7 @@ export function AgentStudio({
       setAgentId(data.id);
       setHydratedId(data.id);
       setDirty(false);
-      setMsg("草稿已创建，可继续配置或在右侧实时调试");
+      toast("草稿已创建，可继续配置或在右侧实时调试");
       invalidate();
       onCreated?.(data.id);
       return data.id;
@@ -153,7 +151,7 @@ export function AgentStudio({
       return null;
     }
     setDirty(false);
-    setMsg("配置已保存");
+    toast("配置已保存");
     invalidate();
     await agentQuery.refetch();
     return agentId;
@@ -182,7 +180,7 @@ export function AgentStudio({
       setErr(errText(error));
       return;
     }
-    setMsg("IM 渠道与触发规则已保存");
+    toast("IM 渠道与触发规则已保存");
     invalidate();
   };
 
@@ -223,7 +221,7 @@ export function AgentStudio({
       setErr(errText(res.error));
       return;
     }
-    setMsg(next === "only_me" ? "已设为仅自己可见" : "可见范围已更新");
+    toast(next === "only_me" ? "已设为仅自己可见" : "可见范围已更新");
     invalidate();
   };
 
@@ -253,7 +251,7 @@ export function AgentStudio({
         return;
       }
       setPreflightOpen(false);
-      setMsg("Agent 已发布上线");
+      toast("Agent 已发布上线");
       invalidate();
       await agentQuery.refetch();
       onPublished?.(id, "published");
@@ -269,7 +267,7 @@ export function AgentStudio({
       return;
     }
     setPreflightOpen(false);
-    setMsg("已提交上线审批");
+    toast("已提交上线审批");
     invalidate();
     await agentQuery.refetch();
     onPublished?.(id, "submitted");
@@ -285,7 +283,7 @@ export function AgentStudio({
       setErr(errText(res.error));
       return;
     }
-    setMsg("已撤回上线审批，退回草稿");
+    toast("已撤回上线审批，退回草稿");
     invalidate();
     await agentQuery.refetch();
   };
@@ -375,7 +373,6 @@ export function AgentStudio({
       </div>
 
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
 
       <div className={"studio-body" + (pgOpen ? " with-pg" : "")}>
         <nav className="studio-nav" aria-label="Agent Studio 配置流程">
@@ -653,7 +650,7 @@ export function AgentStudio({
           channelIDs={approval.channelIDs}
           visibilityScope={approval.visibilityScope}
           onClose={() => setApproval(null)}
-          onDone={() => { setMsg("已提交审批，可在「我的申请」查看进度"); invalidate(); }}
+          onDone={() => { toast("已提交审批，可在「我的申请」查看进度"); invalidate(); }}
         />
       )}
     </div>

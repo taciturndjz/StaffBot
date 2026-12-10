@@ -4,7 +4,7 @@ import { api, errText } from "../api/client";
 import { qk, unwrap } from "../api/queries";
 import type { components } from "../api/schema";
 import { Bolt, Check, Clock, Copy, Search, Trash, Users } from "../ui/icons";
-import { ConfirmModal, Empty, ErrBar, Modal, Req, Spinner, Switch, fmtTime } from "../ui/kit";
+import { ConfirmModal, Empty, ErrBar, Modal, Req, Skeleton, Spinner, Switch, fmtTime, toast } from "../ui/kit";
 import { showAlert } from "../ui/alert";
 
 type Sc = components["schemas"]["AgentSchedule"];
@@ -18,7 +18,6 @@ export function SchedulesPanel() {
   const [tab, setTab] = useState<"mine" | "plaza">("plaza");
   const [q, setQ] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState("");
   const [cloneFor, setCloneFor] = useState<Sc | null>(null);
   const [target, setTarget] = useState("");
@@ -45,13 +44,13 @@ export function SchedulesPanel() {
     || (agentName.get(s.employee_id ?? "") ?? "").toLowerCase().includes(needle));
 
   const publish = async (s: Sc, on: boolean) => {
-    setBusy(s.id ?? ""); setErr(""); setMsg("");
+    setBusy(s.id ?? ""); setErr("");
     const res = await api.PUT("/schedules/{id}/visibility", {
       params: { path: { id: s.id ?? "" } }, body: { visibility: on ? "public" : "private" },
     });
     setBusy("");
     if (res.error) { const m = errText(res.error); setErr(m); showAlert(m, "无法修改公开状态"); return; }
-    setMsg(on ? "已发布到广场，其他成员可复制到自己的 Agent" : "已从广场下线");
+    toast(on ? "已发布到广场，其他成员可复制到自己的 Agent" : "已从广场下线");
     void mine.refetch(); void plaza.refetch();
   };
 
@@ -64,7 +63,7 @@ export function SchedulesPanel() {
     setBusy("");
     if (res.error) { const m = errText(res.error); setErr(m); showAlert(m, "无法复制任务"); return; }
     setCloneFor(null); setTarget("");
-    setMsg("已复制到我的 Agent（默认私有，可在「我的任务」里发布或删除）");
+    toast("已复制到我的 Agent（默认私有，可在「我的任务」里发布或删除）");
     void mine.refetch();
   };
 
@@ -74,7 +73,7 @@ export function SchedulesPanel() {
     const res = await api.DELETE("/schedules/{id}", { params: { path: { id: confirmDel.id } } });
     setBusy(""); setConfirmDel(null);
     if (res.error) { const m = errText(res.error); setErr(m); showAlert(m, "无法删除任务"); return; }
-    setMsg("任务已删除");
+    toast("任务已删除");
     void mine.refetch(); void plaza.refetch();
   };
 
@@ -99,11 +98,10 @@ export function SchedulesPanel() {
       </div>
 
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
 
       <div className="list">
         {(tab === "mine" ? mine.isLoading : plaza.isLoading) ? (
-          <div className="empty"><Spinner /></div>
+          <Skeleton rows={4} bare />
         ) : shown.length === 0 ? (
           <Empty
             icon={<Clock size={26} />}

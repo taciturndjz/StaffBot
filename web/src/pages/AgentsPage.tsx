@@ -6,7 +6,7 @@ import type { components } from "../api/schema";
 import { useSession } from "../session";
 import { ChevronDown, ChevronRight, Plaza, Plus, Search, Star } from "../ui/icons";
 import { Avatar } from "../ui/avatar";
-import { Empty, ErrBar, Seg, Spinner, Status, useSortPref } from "../ui/kit";
+import { Empty, ErrBar, Seg, Skeleton, Status, useSortPref } from "../ui/kit";
 import { SchedulesPanel } from "./SchedulesPage";
 
 type Employee = components["schemas"]["Employee"];
@@ -275,7 +275,7 @@ export function AgentsPage({ mode, title, hint, onCreate, onOpen, tab, onTab }: 
       {tab !== "schedules" && <ErrBar text={agents.error?.message ?? ""} onClose={() => void agents.refetch()} />}
 
       {tab !== "schedules" && (agents.isLoading && !agents.data ? (
-        <div className="list"><div className="empty"><Spinner /></div></div>
+        <Skeleton kind="card" rows={6} />
       ) : (
         <div className="stack" style={{ gap: 12 }}>
           {favs.length > 0 && (

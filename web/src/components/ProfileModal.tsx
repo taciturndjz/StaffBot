@@ -3,7 +3,7 @@ import { api, errText } from "../api/client";
 import { useInvalidate } from "../api/queries";
 import { useSession } from "../session";
 import { Avatar, AVATAR_PRESETS } from "../ui/avatar";
-import { Modal, ErrBar, Req, Spinner } from "../ui/kit";
+import { Modal, ErrBar, Req, Spinner, toast } from "../ui/kit";
 
 /** 个人资料：真实姓名/头像自助生效；团队名仅管理员可改（均不经审批）。 */
 export function ProfileModal({ onClose }: { onClose: () => void }) {
@@ -16,12 +16,10 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
   const [team, setTeam] = useState(m?.team_name ?? "");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
 
   const save = async () => {
     setBusy("save");
     setErr("");
-    setMsg("");
     const res = await api.PUT("/me/profile", {
       body: { display_name: name.trim(), avatar_url: avatar, team_name: team.trim() },
     });
@@ -30,7 +28,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
       setErr(errText(res.error));
       return;
     }
-    setMsg("资料已更新");
+    toast("资料已更新");
     invalidate();
     void refresh();
   };
@@ -87,7 +85,6 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
       <div className="hint">真实姓名用于审计留痕；改名会记录旧名与新名（无需审批）。团队归属由管理员调整。</div>
 
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok={msg.includes("已")} onClose={() => setMsg("")} />
     </Modal>
   );
 }

@@ -56,45 +56,45 @@ export function LoginPage() {
       <aside className="auth-showcase">
         <InkGlow />
         <div className="auth-brand">
-          <span className="mark-tile"><Mark size={18} /></span>
-          <span>StaffBot</span>
-          <span className="tag">Enterprise</span>
+          <span className="mark-tile litbox"><Mark size={18} /></span>
+          <span className="lit">StaffBot</span>
+          <span className="tag litbox">Enterprise</span>
         </div>
 
         <div className="auth-pitch">
-          <h2>企业级多 IM<br />Agent 协作平台</h2>
-          <p>统一编排 AI Agent、精细化功能权限开关与分级审批闭环，安全直连飞书、钉钉与企业 Webhook。</p>
+          <h2 className="lit">企业级多 IM<br />Agent 协作平台</h2>
+          <p className="lit">统一编排 AI Agent、精细化功能权限开关与分级审批闭环，安全直连飞书、钉钉与企业 Webhook。</p>
 
           <div className="auth-preview" aria-hidden="true">
-            <div className="pv-top">
+            <div className="pv-top lit">
               <span className="dots"><i /><i /><i /></span>
               <span>工作台 / 运维值守 Agent</span>
               <span className="pv-live"><i />飞书 · 钉钉 · Webhook 在线</span>
             </div>
             <div className="pv-row">
-              <span className="grow">工单助手 Agent</span>
-              <span className="pv-pill">已上线</span>
-              <span className="pv-pill grey">飞书群组</span>
+              <span className="grow lit">工单助手 Agent</span>
+              <span className="pv-pill litbox">已上线</span>
+              <span className="pv-pill grey litbox">飞书群组</span>
             </div>
             <div className="pv-row">
-              <span className="grow">权限开关 · 直接发布上线</span>
+              <span className="grow lit">权限开关 · 直接发布上线</span>
               <span className="pv-switch" />
-              <span className="pv-pill grey">未开通转直属审批</span>
+              <span className="pv-pill grey litbox">未开通转直属审批</span>
             </div>
             <div className="pv-row">
-              <span className="grow">发布审批单 #A-104</span>
-              <span className="pv-pill">直属 Leader 已批准</span>
+              <span className="grow lit">发布审批单 #A-104</span>
+              <span className="pv-pill litbox">直属 Leader 已批准</span>
             </div>
           </div>
 
           <div className="auth-points">
-            <span>三层角色治理</span>
-            <span>权限开关秒级生效</span>
-            <span>全链路审计留痕</span>
+            <span className="lit">三层角色治理</span>
+            <span className="lit">权限开关秒级生效</span>
+            <span className="lit">全链路审计留痕</span>
           </div>
         </div>
 
-        <div className="auth-foot">单入口身份认证 · 权限按企业管理员与团队策略实时生效</div>
+        <div className="auth-foot lit">单入口身份认证 · 权限按企业管理员与团队策略实时生效</div>
       </aside>
 
       <main className="auth-panel">
@@ -185,10 +185,13 @@ export function LoginPage() {
 }
 
 /**
- * 极光流纱 + 星芒网格感应画布：
- * 1. 背景三道斜向极光柔波（鸢尾靛 / 紫兰 / 冰川青）随时间与指针引力缓缓呼吸起伏，告别廉价单圆斑；
- * 2. 指针周围 32px 工程网格线与交点星芒随距离平滑点亮并带微视差；
- * 3. 移动时拉出能量归一化的丝滑彗星尾迹（静止时不叠加刺眼亮团，快速移动紧耦合不脱节，跨右界不回弹）。
+ * 指针光场 + 星芒网格感应画布，并把同一光斑写进文字与盒子的染色变量：
+ * 1. 指针光场按平方反比衰减采样多段色标（比线性两段渐变更像真实光源），外加小半径亮核；
+ *    半径随面板尺寸自适应（下限 520px），衰减特征长度同比放大，放大后仍保持中心亮、外圈柔的层次；
+ *    所有图层（主光场 / 亮核 / 尾迹 / 网格）一律取紫色，screen 叠加后中心也不会泛白；
+ * 2. 指针周围 32px 工程网格线与交点星芒随距离平滑点亮并带微闪烁；
+ * 3. 移动时拉出能量归一化的丝滑彗星尾迹（静止时不叠加刺眼亮团，快速移动紧耦合不脱节，跨右界不回弹）；
+ * 4. `.lit` 文本按光斑中心渐变裁字染色，`.litbox` 盒子按光斑距离写 `--k` 改底色 / 描边 / 发光。
  */
 function InkGlow() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -204,6 +207,21 @@ function InkGlow() {
     let w = Math.max(1, panel.clientWidth);
     let h = Math.max(1, panel.clientHeight);
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 光场半径随面板尺寸走（面板越大光晕越大），并给出下限保证小窗口下也不显得局促
+    let mainR = 560;
+    let gridR = 330;
+
+    // 文本染色的光斑中心必须按每个元素自己的盒模型换算（背景定位区是元素自身），不能用面板坐标。
+    const lit = Array.from(panel.querySelectorAll<HTMLElement>(".lit"));
+    const boxes = Array.from(panel.querySelectorAll<HTMLElement>(".litbox"));
+    let panelRect = panel.getBoundingClientRect();
+    let rects = lit.map((el) => el.getBoundingClientRect());
+    let boxRects = boxes.map((el) => el.getBoundingClientRect());
+    const syncRects = () => {
+      panelRect = panel.getBoundingClientRect();
+      rects = lit.map((el) => el.getBoundingClientRect());
+      boxRects = boxes.map((el) => el.getBoundingClientRect());
+    };
 
     const syncSize = () => {
       w = Math.max(1, panel.clientWidth);
@@ -211,10 +229,33 @@ function InkGlow() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
+      mainR = Math.min(820, Math.max(520, Math.hypot(w, h) * 0.52));
+      gridR = mainR * 0.6;
+      syncRects();
     };
     syncSize();
     const ro = new ResizeObserver(syncSize);
     ro.observe(panel);
+    window.addEventListener("scroll", syncRects, { passive: true });
+    void document.fonts?.ready.then(syncRects);
+
+    const BOX_R = 320;
+    const applyLight = (x: number, y: number) => {
+      const vx = x + panelRect.left;
+      const vy = y + panelRect.top;
+      for (let i = 0; i < lit.length; i++) {
+        const r = rects[i];
+        lit[i].style.setProperty("--lx", `${(vx - r.left).toFixed(1)}px`);
+        lit[i].style.setProperty("--ly", `${(vy - r.top).toFixed(1)}px`);
+      }
+      for (let i = 0; i < boxes.length; i++) {
+        const r = boxRects[i];
+        const dx = Math.max(r.left - vx, 0, vx - r.right);
+        const dy = Math.max(r.top - vy, 0, vy - r.bottom);
+        const k = Math.max(0, 1 - Math.hypot(dx, dy) / BOX_R);
+        boxes[i].style.setProperty("--k", (k * k * (3 - 2 * k)).toFixed(3));
+      }
+    };
 
     let hasPointer = false;
     let mx = w * 0.62;
@@ -226,6 +267,7 @@ function InkGlow() {
       const pad = 24;
       mx = Math.min(Math.max(e.clientX - r.left, pad), Math.max(pad, r.width - pad));
       my = Math.min(Math.max(e.clientY - r.top, pad), Math.max(pad, r.height - pad));
+      if (reduce) applyLight(mx, my);
     };
     window.addEventListener("pointermove", onMove, { passive: true });
 
@@ -275,14 +317,14 @@ function InkGlow() {
         // 1. 指针流光尾迹（仅在移动拉开距离时显现柔光彗尾，静止时不叠加）
         for (let i = N - 1; i >= 1; i--) {
           const n = nodes[i];
-          const spread = Math.min(1, Math.hypot(n.x - hx, n.y - hy) / 70);
+          const spread = Math.min(1, Math.hypot(n.x - hx, n.y - hy) / 90);
           if (spread < 0.04) continue;
           const ratio = 1 - i / N;
-          const rad = 75 + ratio * 110;
+          const rad = 95 + ratio * 150;
           const alpha = spread * ratio * 0.11;
           const tg = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, rad);
-          tg.addColorStop(0, `rgba(129, 140, 248, ${alpha.toFixed(4)})`);
-          tg.addColorStop(0.5, `rgba(99, 102, 241, ${(alpha * 0.4).toFixed(4)})`);
+          tg.addColorStop(0, `rgba(150, 128, 252, ${alpha.toFixed(4)})`);
+          tg.addColorStop(0.5, `rgba(128, 104, 250, ${(alpha * 0.4).toFixed(4)})`);
           tg.addColorStop(1, "rgba(138, 92, 245, 0)");
           ctx.fillStyle = tg;
           ctx.beginPath();
@@ -290,30 +332,50 @@ function InkGlow() {
           ctx.fill();
         }
 
-        // 2. 指针主柔光场（仅跟随鼠标位置）
-        const mainR = 300;
-        const mg = ctx.createRadialGradient(hx, hy, 0, hx, hy, mainR);
-        mg.addColorStop(0, "rgba(165, 180, 252, 0.22)");
-        mg.addColorStop(0.30, "rgba(99, 102, 241, 0.14)");
-        mg.addColorStop(0.64, "rgba(138, 92, 245, 0.05)");
-        mg.addColorStop(1, "rgba(138, 92, 245, 0)");
+        // 2. 指针主光场：按平方反比衰减采样多段色标（比线性两段渐变更接近真实光源，边缘自然收零）
+        //    衰减特征长度跟着半径同比放大，光晕变大后仍保持"中心亮、外圈柔"的层次而不是一片平雾
+        const fieldR = mainR * (1 + 0.03 * Math.sin(t * 0.8));
+        const falloff = fieldR * 0.28;
+        const mg = ctx.createRadialGradient(hx, hy, 0, hx, hy, fieldR);
+        const STOPS = 16;
+        for (let i = 0; i <= STOPS; i++) {
+          const u = i / STOPS;
+          const fall = 1 / (1 + ((u * fieldR) / falloff) ** 2);
+          const win = 1 - u * u * (3 - 2 * u);
+          const a = 0.3 * fall * win;
+          const m = u < 0.35 ? u / 0.35 : (u - 0.35) / 0.65;
+          // 全程保持紫色饱和度：偏白的内圈 screen 叠在近黑底上会读成一片灰白雾，中心不能发白
+          const cr = u < 0.35 ? 196 + (160 - 196) * m : 160 + (138 - 160) * m;
+          const cg = u < 0.35 ? 172 + (136 - 172) * m : 136 + (92 - 136) * m;
+          const cb = u < 0.35 ? 255 : 255 + (245 - 255) * m;
+          mg.addColorStop(u, `rgba(${cr.toFixed(0)}, ${cg.toFixed(0)}, ${cb.toFixed(0)}, ${a.toFixed(4)})`);
+        }
         ctx.fillStyle = mg;
         ctx.beginPath();
-        ctx.arc(hx, hy, mainR, 0, Math.PI * 2);
+        ctx.arc(hx, hy, fieldR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 亮核：小半径高光，让它读作"光源"而不是一块雾（同样取紫色，中心不泛白）
+        const coreR = 64;
+        const core = ctx.createRadialGradient(hx, hy, 0, hx, hy, coreR);
+        core.addColorStop(0, "rgba(196, 172, 255, 0.16)");
+        core.addColorStop(1, "rgba(196, 172, 255, 0)");
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(hx, hy, coreR, 0, Math.PI * 2);
         ctx.fill();
 
         // 3. 指针邻域 32px 网格线感应漫射 + 网格交点星芒
         const GRID = 32;
-        const gridR = 230;
         const x0 = Math.max(GRID, Math.floor((hx - gridR) / GRID) * GRID);
         const x1 = Math.min(w - GRID, Math.ceil((hx + gridR) / GRID) * GRID);
         const y0 = Math.max(GRID, Math.floor((hy - gridR) / GRID) * GRID);
         const y1 = Math.min(h - GRID, Math.ceil((hy + gridR) / GRID) * GRID);
 
         const lg = ctx.createRadialGradient(hx, hy, 0, hx, hy, gridR);
-        lg.addColorStop(0, "rgba(165, 180, 252, 0.24)");
-        lg.addColorStop(0.55, "rgba(129, 140, 248, 0.08)");
-        lg.addColorStop(1, "rgba(129, 140, 248, 0)");
+        lg.addColorStop(0, "rgba(167, 139, 250, 0.2)");
+        lg.addColorStop(0.55, "rgba(138, 92, 245, 0.07)");
+        lg.addColorStop(1, "rgba(138, 92, 245, 0)");
         ctx.strokeStyle = lg;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -332,7 +394,8 @@ function InkGlow() {
             const d = Math.hypot(gx - hx, gy - hy);
             if (d >= gridR) continue;
             const f = Math.pow(1 - d / gridR, 2);
-            ctx.fillStyle = `rgba(224, 231, 255, ${(f * 0.55).toFixed(3)})`;
+            const tw = 0.72 + 0.28 * Math.sin(t * 2.2 + gx * 0.06 + gy * 0.05);
+            ctx.fillStyle = `rgba(205, 190, 255, ${(f * 0.6 * tw).toFixed(3)})`;
             ctx.beginPath();
             ctx.arc(gx, gy, 1.1 + f * 0.9, 0, Math.PI * 2);
             ctx.fill();
@@ -340,6 +403,7 @@ function InkGlow() {
         }
 
         ctx.restore();
+        applyLight(hx, hy);
       }
       if (!reduce) raf = requestAnimationFrame(render);
     };
@@ -354,6 +418,7 @@ function InkGlow() {
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("scroll", syncRects);
     };
   }, []);
 

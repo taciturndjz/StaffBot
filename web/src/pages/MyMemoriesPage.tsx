@@ -1,10 +1,9 @@
-import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, errText } from "../api/client";
 import { unwrap, useInvalidate } from "../api/queries";
 import { roleLabel, useSession } from "../session";
 import { Avatar } from "../ui/avatar";
-import { ErrBar, Spinner } from "../ui/kit";
+import { Spinner, toast } from "../ui/kit";
 
 /** 我的记忆：个人资料卡 + GET/DELETE /me/memories（权限矩阵已收敛为静态三级角色）。 */
 export function MyMemoriesPage() {
@@ -14,11 +13,10 @@ export function MyMemoriesPage() {
     queryKey: ["me", "memories"],
     queryFn: async () => (await unwrap(await api.GET("/me/memories"))).memories ?? [],
   });
-  const [msg, setMsg] = useState("");
   const forget = useMutation({
     mutationFn: async (id: string) => unwrap(await api.DELETE("/me/memories/{id}", { params: { path: { id } } })),
-    onSuccess: () => { setMsg("已删除该条记忆"); invalidate(); memories.refetch(); },
-    onError: (e) => setMsg(errText(e)),
+    onSuccess: () => { toast("已删除该条记忆"); invalidate(); memories.refetch(); },
+    onError: (e) => toast(errText(e), "err"),
   });
 
   return (
@@ -31,8 +29,6 @@ export function MyMemoriesPage() {
           </div>
         </div>
       </div>
-
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
 
       <div className="banner-card">
         <Avatar name={session?.member.display_name} avatarURL={session?.member.avatar_url} size={44} />

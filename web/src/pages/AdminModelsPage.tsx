@@ -4,7 +4,7 @@ import { api, errText } from "../api/client";
 import { qk, unwrap, useInvalidate } from "../api/queries";
 import type { components } from "../api/schema";
 import { Bolt, Check, Globe, Plus, Search, Trash } from "../ui/icons";
-import { ConfirmModal, Empty, ErrBar, Modal, Req, Spinner, Switch, fmtTime } from "../ui/kit";
+import { ConfirmModal, Empty, ErrBar, Modal, Req, Skeleton, Spinner, Switch, fmtTime, toast } from "../ui/kit";
 
 type ModelRoute = components["schemas"]["ModelRoute"];
 type ModelRouteInput = components["schemas"]["ModelRouteInput"];
@@ -52,7 +52,6 @@ export function AdminModelsPage() {
   const [testingId, setTestingId] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
 
   const openCreate = () => {
     setErr("");
@@ -84,7 +83,6 @@ export function AdminModelsPage() {
     if (!editing) return;
     setBusy(true);
     setErr("");
-    setMsg("");
     const res = editing.id
       ? await api.PUT("/admin/model-routes/{id}", { params: { path: { id: editing.id } }, body: editing.form })
       : await api.POST("/admin/model-routes", { body: editing.form });
@@ -94,7 +92,7 @@ export function AdminModelsPage() {
       return;
     }
     setEditing(null);
-    setMsg(editing.id ? "模型路由已更新（凭据信封加密存储）" : "模型路由已创建");
+    toast(editing.id ? "模型路由已更新（凭据信封加密存储）" : "模型路由已创建");
     invalidate();
   };
 
@@ -102,7 +100,6 @@ export function AdminModelsPage() {
     if (!r.id) return;
     setTestingId(r.id);
     setErr("");
-    setMsg("");
     const res = await api.POST("/admin/model-routes/{id}/test", { params: { path: { id: r.id } } });
     setTestingId("");
     if (res.error || !res.data) {
@@ -110,7 +107,7 @@ export function AdminModelsPage() {
       return;
     }
     if (res.data.ok) {
-      setMsg(`${r.display_name || r.name} 连通正常（${res.data.latency_ms ?? 0}ms）：${res.data.reply || res.data.message}`);
+      toast(`${r.display_name || r.name} 连通正常（${res.data.latency_ms ?? 0}ms）：${res.data.reply || res.data.message}`);
     } else {
       setErr(`${r.display_name || r.name} 测试失败：${res.data.message}`);
     }
@@ -127,7 +124,7 @@ export function AdminModelsPage() {
       setErr(errText(res.error));
       return;
     }
-    setMsg("模型路由已删除");
+    toast("模型路由已删除");
     invalidate();
   };
 
@@ -154,11 +151,10 @@ export function AdminModelsPage() {
       </div>
 
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
 
       <div className="list">
         {routesQuery.isLoading ? (
-          <div className="empty"><Spinner /></div>
+          <Skeleton rows={3} bare />
         ) : routes.length === 0 ? (
           <Empty
             icon={<Globe size={28} />}

@@ -4,7 +4,7 @@ import { api, errText } from "../api/client";
 import { qk, unwrap } from "../api/queries";
 import type { components } from "../api/schema";
 import { Bolt, Check, Globe, Plus, Trash } from "../ui/icons";
-import { ConfirmModal, Empty, ErrBar, Modal, Req, Spinner, Status } from "../ui/kit";
+import { ConfirmModal, Empty, ErrBar, Modal, Req, Skeleton, Spinner, Status, toast } from "../ui/kit";
 
 type Route = components["schemas"]["ModelRoute"];
 type Input = components["schemas"]["ModelRouteInput"];
@@ -30,30 +30,29 @@ export function MyModelsPage() {
   const [confirmDel, setConfirmDel] = useState<Route | null>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
 
   const preset = PRESETS[editing?.form.provider ?? "deepseek"] ?? PRESETS.custom;
 
   const save = async () => {
     if (!editing) return;
-    setBusy("save"); setErr(""); setMsg("");
+    setBusy("save"); setErr("");
     const res = editing.id
       ? await api.PUT("/models/routes/{id}", { params: { path: { id: editing.id } }, body: editing.form })
       : await api.POST("/models/routes", { body: editing.form });
     setBusy("");
     if (res.error) { setErr(errText(res.error)); return; }
     setEditing(null);
-    setMsg("已保存；创建 Agent 时即可在模型下拉里选到它");
+    toast("已保存；创建 Agent 时即可在模型下拉里选到它");
     void q.refetch();
   };
 
   const test = async (r: Route) => {
-    setBusy(r.id ?? ""); setErr(""); setMsg("");
+    setBusy(r.id ?? ""); setErr("");
     const res = await api.POST("/models/routes/{id}/test", { params: { path: { id: r.id ?? "" } } });
     setBusy("");
     if (res.error || !res.data) { setErr(errText(res.error)); return; }
     const d = res.data as { ok?: boolean; latency_ms?: number; reply?: string; message?: string };
-    if (d.ok) setMsg(`${r.display_name || r.name} 连通正常（${d.latency_ms ?? 0}ms）：${d.reply || d.message || ""}`);
+    if (d.ok) toast(`${r.display_name || r.name} 连通正常（${d.latency_ms ?? 0}ms）：${d.reply || d.message || ""}`);
     else setErr(`${r.display_name || r.name} 测试失败：${d.message}`);
   };
 
@@ -63,7 +62,7 @@ export function MyModelsPage() {
     const res = await api.DELETE("/models/routes/{id}", { params: { path: { id: confirmDel.id } } });
     setBusy(""); setConfirmDel(null);
     if (res.error) { setErr(errText(res.error)); return; }
-    setMsg("已删除");
+    toast("已删除");
     void q.refetch();
   };
 
@@ -84,11 +83,10 @@ export function MyModelsPage() {
       </div>
 
       <ErrBar text={err} onClose={() => setErr("")} />
-      <ErrBar text={msg} ok onClose={() => setMsg("")} />
 
       <div className="list">
         {q.isLoading ? (
-          <div className="empty"><Spinner /></div>
+          <Skeleton rows={3} bare />
         ) : mine.length === 0 ? (
           <Empty icon={<Globe size={26} />} title="还没有自己的模型"
             hint="接入 DeepSeek / OpenAI / 通义千问 等任意 OpenAI 兼容服务；保存后创建 Agent 时可直接选用。"

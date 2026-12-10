@@ -21,7 +21,7 @@ import { roleLabel, useSession } from "./session";
 import { Avatar } from "./ui/avatar";
 import { AlertHost } from "./ui/alert";
 import { Approve, ArrowLeft, ChevronDown, ChevronRight, Globe, Key, Ledger, Mark, Mine, Plaza, Plug, Plus, Users } from "./ui/icons";
-import { ErrBar, Menu, Modal, Spinner } from "./ui/kit";
+import { ErrBar, Menu, Modal, Spinner, ToastHost, toast } from "./ui/kit";
 
 export function Root() {
   const { session, booting } = useSession();
@@ -42,7 +42,6 @@ export function App() {
   const [pwOpen, setPwOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [gwOpen, setGwOpen] = useState(false);
-  const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null);
 
   const can = (key: string) => Boolean(session?.isEnterpriseAdmin || session?.keys.includes(key));
   const canApproval = can("approval.decide");
@@ -180,7 +179,7 @@ export function App() {
                       { label: "刷新权限", icon: <Approve size={14} />, onClick: async () => {
                         setMenu(false);
                         const r = await refresh();
-                        setToast(r.ok ? { text: "权限已刷新", ok: true } : { text: r.text, ok: false });
+                        toast(r.ok ? "权限已刷新" : r.text, r.ok ? "ok" : "err");
                       } },
                       { label: "退出登录", danger: true, icon: <ArrowLeft size={14} />, onClick: leave },
                     ]}
@@ -192,8 +191,6 @@ export function App() {
         </div>
 
         <main className="main">
-          {toast && <ErrBar text={toast.text} ok={toast.ok} onClose={() => setToast(null)} />}
-
           {page.kind === "plaza" && (
             <AgentsPage mode="plaza" title="Agent 集市"
               hint="Agent 广场与定时任务广场合并在这里：找 Agent、找别人公开的定时任务，复制到自己的 Agent 即用"
@@ -261,6 +258,10 @@ export function App() {
           {catalog.error && <ErrBar text={errText(catalog.error)} />}
         </Modal>
       )}
+
+      {/* 全局反馈宿主：必须挂在根部——挂在某个弹窗里时，其它页面调用 showAlert/toast 全部失效。 */}
+      <AlertHost />
+      <ToastHost />
     </div>
   );
 }
@@ -294,6 +295,7 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
       return;
     }
     setOk(true);
+    toast("密码已更新");
     window.setTimeout(onClose, 900);
   };
 
@@ -305,8 +307,7 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
           <button type="button" className="btn primary" disabled={busy || ok} onClick={() => void submit()}>
             {busy ? <Spinner /> : null}保存
           </button>
-          <AlertHost />
-    </>
+        </>
       }
     >
       <div className="editor">
